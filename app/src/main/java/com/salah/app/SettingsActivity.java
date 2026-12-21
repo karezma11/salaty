@@ -39,11 +39,10 @@ public class SettingsActivity extends BaseActivity {
         row("طريقة الحساب", PrayerTimes.METHOD_NAMES[Prefs.method(this)], v -> pickMethod());
         row("حساب العصر", Prefs.asrFactor(this) == 2 ? "الحنفي" : "الشافعي والمالكي والحنبلي",
                 v -> pickAsr());
-        row("الأذان عند الوقت", Prefs.adhanEnabled(this) ? "مفعّل" : "متوقف", v -> {
-            Prefs.setAdhanEnabled(this, !Prefs.adhanEnabled(this));
-            Scheduler.scheduleAll(this);
-            render();
-        });
+        for (int prayer : PrayerLog.FARD) {
+            row("تنبيه " + PrayerTimes.NAMES[prayer],
+                    ADHAN_MODES[Prefs.adhanMode(this, prayer)], v -> pickMode(prayer));
+        }
         row("صوت الأذان", Adhans.NAMES[Prefs.adhanVoice(this)], v -> pickVoice());
         row("أذان الفجر الخاص", Prefs.fajrAdhan(this) ? "مفعّل" : "متوقف", v -> {
             Prefs.setFajrAdhan(this, !Prefs.fajrAdhan(this));
@@ -474,6 +473,21 @@ public class SettingsActivity extends BaseActivity {
                     Toast.makeText(this,
                             "اتغيّر القارئ — السور هتتحمّل بصوته أول مرة تشغّلها",
                             Toast.LENGTH_LONG).show();
+                    render();
+                })
+                .show();
+    }
+
+    /** بالترتيب: MODE_ADHAN و MODE_NOTIFY و MODE_OFF. */
+    private static final String[] ADHAN_MODES = {"أذان", "إشعار من غير صوت", "مقفول"};
+
+    private void pickMode(int prayer) {
+        new AlertDialog.Builder(this)
+                .setTitle("تنبيه " + PrayerTimes.NAMES[prayer])
+                .setSingleChoiceItems(ADHAN_MODES, Prefs.adhanMode(this, prayer), (d, which) -> {
+                    Prefs.setAdhanMode(this, prayer, which);
+                    Scheduler.scheduleAll(this);
+                    d.dismiss();
                     render();
                 })
                 .show();

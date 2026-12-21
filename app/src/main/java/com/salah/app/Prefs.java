@@ -56,12 +56,27 @@ public final class Prefs {
         sp(c).edit().putInt("asr", factor).apply();
     }
 
-    public static boolean adhanEnabled(Context c) {
-        return sp(c).getBoolean("adhan", true);
+    /** تنبيه كل صلاة لوحدها: أذان، أو إشعار من غير صوت، أو مقفول. */
+    public static final int MODE_ADHAN = 0;
+    public static final int MODE_NOTIFY = 1;
+    public static final int MODE_OFF = 2;
+
+    public static int adhanMode(Context c, int prayer) {
+        // "adhan" = الزرار القديم (قبل 3.20) اللي كان بيقفل الكل
+        int old = sp(c).getBoolean("adhan", true) ? MODE_ADHAN : MODE_OFF;
+        return sp(c).getInt("adhan_mode_" + prayer, old);
     }
 
-    public static void setAdhanEnabled(Context c, boolean on) {
-        sp(c).edit().putBoolean("adhan", on).apply();
+    public static void setAdhanMode(Context c, int prayer, int mode) {
+        sp(c).edit().putInt("adhan_mode_" + prayer, mode).apply();
+    }
+
+    /** فيه صلاة واحدة على الأقل ليها أذان. */
+    public static boolean adhanEnabled(Context c) {
+        for (int prayer : PrayerLog.FARD) {
+            if (adhanMode(c, prayer) == MODE_ADHAN) return true;
+        }
+        return false;
     }
 
     /** آخر سورة فتحها المستخدم، و0 يعني لا شيء. */

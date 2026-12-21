@@ -17,7 +17,13 @@ public class AdhanReceiver extends BroadcastReceiver {
         // سجل «فحص الأذان»: لو السطر ده مش موجود يبقى النظام ماصحّاش التطبيق خالص
         AdhanCheck.record(context, (test ? "تجربة: " : "")
                 + "وصل تنبيه " + PrayerTimes.NAMES[prayer]);
-        if (test || Prefs.adhanEnabled(context)) {
+        int mode = Prefs.adhanMode(context, prayer);
+        if (!test && mode == Prefs.MODE_NOTIFY) {
+            // قناة الأذان من غير صوت: إشعار يبان فوق من غير ما يعمل صوت
+            Notifications.show(context, Notifications.CH_ADHAN, 20,
+                    "حان الآن موعد صلاة " + PrayerTimes.NAMES[prayer], Prefs.city(context));
+        }
+        if (test || mode == Prefs.MODE_ADHAN) {
             Intent service = new Intent(context, AdhanService.class)
                     .putExtra("prayer", prayer)
                     .putExtra(EXTRA_TEST, test);
@@ -33,7 +39,7 @@ public class AdhanReceiver extends BroadcastReceiver {
         }
         if (test) return;
         Silence.start(context);
-        Scheduler.scheduleIqama(context, prayer);
+        if (mode != Prefs.MODE_OFF) Scheduler.scheduleIqama(context, prayer);
         Scheduler.scheduleAdhan(context);
         Scheduler.schedulePreAdhan(context);
         Notifications.updateTimes(context);

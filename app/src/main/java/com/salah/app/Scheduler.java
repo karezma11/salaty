@@ -81,7 +81,10 @@ public final class Scheduler {
         return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
     }
 
-    /** يجدول الأذان للصلاة الجاية، أو يلغيه لو الأذان مقفول. */
+    /**
+     * يجدول تنبيه الصلاة الجاية. بيتجدول حتى لو أذانها مقفول، عشان الإشعار الدائم والويدجت
+     * يتحدّثوا وقتها؛ «منبّه» النظام (بأيقونته) للصلاة اللي ليها أذان بس.
+     */
     public static void scheduleAdhan(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;
@@ -89,11 +92,14 @@ public final class Scheduler {
         Intent i = new Intent(c, AdhanReceiver.class).putExtra("prayer", (int) next[0]);
         PendingIntent pi = PendingIntent.getBroadcast(c, REQ_ADHAN, i, flags());
         am.cancel(pi);
-        if (!Prefs.adhanEnabled(c)) return;
         if (canExact(c)) {
-            PendingIntent show = PendingIntent.getActivity(c, REQ_SHOW,
-                    new Intent(c, MainActivity.class), flags());
-            am.setAlarmClock(new AlarmManager.AlarmClockInfo(next[1], show), pi);
+            if (Prefs.adhanMode(c, (int) next[0]) == Prefs.MODE_ADHAN) {
+                PendingIntent show = PendingIntent.getActivity(c, REQ_SHOW,
+                        new Intent(c, MainActivity.class), flags());
+                am.setAlarmClock(new AlarmManager.AlarmClockInfo(next[1], show), pi);
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next[1], pi);
+            }
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next[1], pi);
         }
@@ -211,6 +217,7 @@ public final class Scheduler {
         if (before <= 0) return;
         try {
             long[] next = nextPrayer(c);
+            if (Prefs.adhanMode(c, (int) next[0]) == Prefs.MODE_OFF) return;
             long at = next[1] - before * 60000L;
             if (at <= System.currentTimeMillis()) return;
             Intent withPrayer = new Intent(c, PreAdhanReceiver.class)

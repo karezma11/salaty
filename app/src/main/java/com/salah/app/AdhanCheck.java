@@ -185,7 +185,15 @@ final class AdhanCheck {
     /** تقرير «فحص الأذان»: كل حاجة ممكن توقف الأذان على الموبايل ده، وآخر المحاولات. */
     static String report(Context c) {
         StringBuilder sb = new StringBuilder();
-        line(sb, "الأذان في التطبيق", Prefs.adhanEnabled(c) ? "مفعّل" : "متوقف ✗");
+        StringBuilder modes = new StringBuilder();
+        for (int prayer : PrayerLog.FARD) {
+            int mode = Prefs.adhanMode(c, prayer);
+            if (modes.length() > 0) modes.append("، ");
+            modes.append(PrayerTimes.NAMES[prayer]).append(mode == Prefs.MODE_ADHAN ? " ✓"
+                    : mode == Prefs.MODE_NOTIFY ? " (إشعار بس)" : " (مقفول)");
+        }
+        line(sb, "الأذان في التطبيق",
+                Prefs.adhanEnabled(c) ? modes.toString() : "متوقف ✗ " + modes);
         line(sb, "التنبيهات الدقيقة", Scheduler.canExact(c) ? "مسموحة" : "ممنوعة ✗");
         line(sb, "الشغل في الخلفية", batteryFree(c) ? "مسموح" : "عليه توفير بطارية ✗");
         if (backgroundRestricted(c)) line(sb, "تقييد الخلفية", "مفعّل ✗ الأذان مش هيشتغل");
