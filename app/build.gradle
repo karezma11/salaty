@@ -10,8 +10,8 @@ android {
         applicationId "com.salah.app"
         minSdk 26
         targetSdk 34
-        versionCode 50
-        versionName "3.20"
+        versionCode 51
+        versionName "3.21"
     }
 
     signingConfigs {
@@ -360,6 +360,29 @@ tasks.register('fetchAdhkarAudio') {
 tasks.named('preBuild') { dependsOn 'fetchAdhkarAudio' }
 
 /** ينزّل قائمة إذاعات القرآن من mp3quran إلى assets/radios.txt */
+/**
+ * تكبيرات العيد (أحمد الملا — مكة المكرمة، رخصة CC0 على archive.org) إلى media/takbeer.
+ */
+tasks.register('fetchTakbeer') {
+    doLast {
+        def target = new File(rootDir, 'media/takbeer/eid.mp3')
+        if (target.exists() && target.length() > 1000000) return
+        target.parentFile.mkdirs()
+        try {
+            def c = new URL('https://archive.org/download/Takbeers_Eid/Takbeers_Eid.mp3').openConnection()
+            c.setConnectTimeout(20000); c.setReadTimeout(180000)
+            c.setRequestProperty('User-Agent', 'Mozilla/5.0')
+            def part = new File(target.path + '.part')
+            part.withOutputStream { os -> c.inputStream.withStream { i -> os << i } }
+            part.renameTo(target)
+            logger.lifecycle("takbeer: ${target.length()} bytes")
+        } catch (Exception e) {
+            logger.lifecycle("takbeer failed: ${e.message}")
+        }
+    }
+}
+tasks.named('preBuild') { dependsOn 'fetchTakbeer' }
+
 tasks.register('fetchRadios') {
     doLast {
         def out = new File(projectDir, 'src/main/assets/radios.txt')

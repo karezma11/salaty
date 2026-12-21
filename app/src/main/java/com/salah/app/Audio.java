@@ -105,9 +105,14 @@ public final class Audio {
                     .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build());
-            AssetFileDescriptor afd = app.getAssets().openFd(assetPath);
-            mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
-            afd.close();
+            if (assetPath.startsWith("/")) {
+                // ملف على الموبايل (أغاني المستخدم)
+                mp.setDataSource(assetPath);
+            } else {
+                AssetFileDescriptor afd = app.getAssets().openFd(assetPath);
+                mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                afd.close();
+            }
             mp.setOnCompletionListener(p -> onFinishedTrack());
             mp.setOnErrorListener((p, what, extra) -> {
                 stop();
@@ -323,6 +328,14 @@ public final class Audio {
             if (wifiLock != null && wifiLock.isHeld()) wifiLock.release();
         } catch (Exception ignored) {
         }
+    }
+
+    /** يشغّل مقطع ويكرره لحد ما المستخدم يوقّفه (تكبيرات العيد). */
+    public static boolean playLoop(Context c, String assetPath, String id,
+                                   String title_, String subtitle_) {
+        if (!playAsset(c, assetPath, id, title_, subtitle_)) return false;
+        player.setLooping(true);
+        return true;
     }
 
     /** يشغّل قائمة مقاطع ورا بعض. */

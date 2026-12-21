@@ -31,7 +31,8 @@ public class MainActivity extends BaseActivity {
     private static final int REQ_LOCATION = 100;
     private static final int REQ_NOTIF = 101;
 
-    private TextView cityView, dateView, nextName, nextTime, countdown, warning, hint;
+    private TextView cityView, dateView, nextName, nextTime, countdown, warning, hint, season;
+    private int seasonKey;
     private RamadanHeader ramadanHeader;
     /** القيام (الشكل ج): سطر بالهلال في الرأس بعد العشاء لحد الفجر. */
     private TextView qiyamLine;
@@ -67,6 +68,7 @@ public class MainActivity extends BaseActivity {
         countdown = findViewById(R.id.countdown);
         warning = findViewById(R.id.warning);
         hint = findViewById(R.id.hint);
+        season = findViewById(R.id.season);
         timesRow = findViewById(R.id.timesRow);
 
         Ui.applyNaskh(cityView, true);
@@ -162,7 +164,9 @@ public class MainActivity extends BaseActivity {
                 v -> startActivity(new Intent(this, WirdActivity.class)));
         addAction(grid, R.drawable.ic_log, "سجل الصلوات", "تابع صلواتك",
                 v -> startActivity(new Intent(this, PrayerLogActivity.class)));
-        // «الإعدادات» اتشالت من هنا عشان الكروت تفضل ٣×٣ (فيه زرار الترس فوق)
+        addAction(grid, R.drawable.ic_lantern, "رمضان والعيد", "تكبيرات وإمساكية",
+                v -> startActivity(new Intent(this, RamadanActivity.class)));
+        // «الإعدادات» مش هنا (فيه زرار الترس فوق)
     }
 
     private void addAction(GridLayout grid, int icon, String label, String sub,
@@ -242,14 +246,23 @@ public class MainActivity extends BaseActivity {
             qiyamLine.setVisibility(View.GONE);
         }
 
+        // شريط الموسم (رمضان والعيد)، بيتحسب مرة لليوم
+        Hijri.Date hijri = Hijri.today(this);
+        int key = hijri.month * 100 + hijri.day;
+        if (key != seasonKey) {
+            seasonKey = key;
+            String text = Ramadan.banner(hijri.month, hijri.day, Hijri.daysToRamadan(this));
+            season.setVisibility(text == null ? View.GONE : View.VISIBLE);
+            if (text != null) {
+                season.setText("🏮  " + text);
+                Class<?> target = Ramadan.isEid(hijri.month, hijri.day)
+                        ? TakbeerActivity.class : RamadanActivity.class;
+                season.setOnClickListener(v -> startActivity(new Intent(this, target)));
+            }
+        }
+
         String fasting = Hijri.fastingReason(this);
-        int toRamadan = Hijri.daysToRamadan(this);
-        if (toRamadan >= 0 && toRamadan <= 30) {
-            hint.setVisibility(View.VISIBLE);
-            hint.setText(toRamadan == 0
-                    ? "النهاردة أول رمضان — كل سنة وانت طيب"
-                    : "باقي " + Ui.arabicDigits(toRamadan) + " يوم على رمضان");
-        } else if (fasting != null) {
+        if (fasting != null) {
             hint.setVisibility(View.VISIBLE);
             hint.setText("صيام مستحب النهاردة: " + fasting);
         } else {

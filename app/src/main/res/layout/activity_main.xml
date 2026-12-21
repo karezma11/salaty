@@ -137,6 +137,21 @@
                     android:padding="8dp" />
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- شريط رمضان والعيد: بيظهر في موسمه بس -->
+            <TextView
+                android:id="@+id/season"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:layout_marginEnd="16dp"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_season"
+                android:padding="18dp"
+                android:textColor="#F3D27A"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

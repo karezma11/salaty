@@ -107,6 +107,26 @@
             android:name=".ListenActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".RamadanActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".TakbeerActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".SongsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".DuasActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".ImsakiyaActivity"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
