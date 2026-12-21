@@ -234,7 +234,7 @@ public class DownloadService extends Service {
             return;
         }
 
-        pool = Executors.newFixedThreadPool(4);
+        pool = Executors.newFixedThreadPool(8);
         final AtomicInteger done = new AtomicInteger(0);
         final AtomicInteger failed = new AtomicInteger(0);
 
