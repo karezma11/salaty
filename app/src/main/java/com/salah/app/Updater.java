@@ -1,6 +1,5 @@
 package com.salah.app;
 
-import android.app.DownloadManager;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
@@ -9,7 +8,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -25,9 +23,9 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * فحص التحديثات: بيقرا آخر إصدار منشور على GitHub، وينزّل الـ APK بـ DownloadManager
- * (بيكمّل لو التطبيق اتقفل)، وبعد التنزيل بيتأكد إن الملف سليم وموقّع بنفس المفتاح
- * قبل ما يعرض التثبيت. مفيش أي اتصال بالنت غير لما المستخدم يضغط الزرار.
+ * فحص التحديثات: بيقرا آخر إصدار منشور على GitHub (لما التطبيق يتفتح أو من الإعدادات)،
+ * وينزّل الـ APK جوه التطبيق بأكتر من اتصال (UpdateService)، وبعد التنزيل بيتأكد إن الملف
+ * سليم وموقّع بنفس المفتاح قبل ما يعرض التثبيت.
  */
 public final class Updater {
 
@@ -58,6 +56,7 @@ public final class Updater {
         String version;
         String notes;
         String url;
+        String digest;
         long size;
     }
 
@@ -167,6 +166,7 @@ public final class Updater {
                     if (a.optString("name", "").toLowerCase().endsWith(".apk")) {
                         r.url = a.optString("browser_download_url", null);
                         r.size = a.optLong("size", 0);
+                        r.digest = a.optString("digest", "");
                         break;
                     }
                 }
@@ -200,14 +200,14 @@ public final class Updater {
         return d;
     }
 
-    /** يمسح أي APK اتنزّل قبل كده (بياخد مساحة كبيرة). */
-    static void cleanup(Context c) {
+    /** يمسح أي APK (أو تنزيل ناقص) من قبل كده، ما عدا ملفات keep. */
+    private static void cleanup(Context c, String keep) {
         File d = dir(c);
         if (d == null) return;
         File[] files = d.listFiles();
         if (files == null) return;
         for (File f : files) {
-            if (f.getName().endsWith(".apk")) f.delete();
+            if (keep == null || !f.getName().startsWith(keep)) f.delete();
         }
     }
 
@@ -215,50 +215,47 @@ public final class Updater {
     static void afterUpdate(Context c) {
         String v = sp(c).getString("version", null);
         if (v != null && !isNewer(v, installedVersion(c))) {
-            cleanup(c);
+            cleanup(c, null);
             sp(c).edit().clear().apply();
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (nm != null) nm.cancel(NOTIF_ID);
         }
     }
 
-    /** يبدأ التنزيل. wifiOnly = يستنى الواي فاي. */
+    /**
+     * يبدأ التنزيل جوه التطبيق (UpdateService). wifiOnly = يستنى الواي فاي.
+     * لو فيه تنزيل ناقص لنفس النسخة بيكمّل من مكانه.
+     */
     static void download(Context c, Release r, boolean wifiOnly) {
-        cleanup(c);
+        UpdateService.stopWork();
         String name = "salaty-" + r.version + ".apk";
-        File target = new File(dir(c), name);
-        DownloadManager dm = c.getSystemService(DownloadManager.class);
-        DownloadManager.Request req = new DownloadManager.Request(Uri.parse(r.url))
-                .setTitle("تحديث صلاتي " + r.version)
-                .setDescription(wifiOnly ? "هيتنزّل لما يتوصل بالواي فاي" : "جاري التنزيل")
-                .setMimeType(MIME)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-                .setDestinationInExternalFilesDir(c, Environment.DIRECTORY_DOWNLOADS, name)
-                .setAllowedOverRoaming(false);
-        if (wifiOnly) {
-            req.setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI);
-        } else {
-            req.setAllowedOverMetered(true);
+        synchronized (SegmentedDownload.class) {
+            cleanup(c, name);
         }
-        req.addRequestHeader("User-Agent", "Salaty-Android");
-        long id = dm.enqueue(req);
         sp(c).edit()
-                .putLong("id", id)
+                .clear()
                 .putString("version", r.version)
+                .putString("url", r.url)
+                .putString("digest", r.digest)
                 .putLong("size", r.size)
-                .putString("file", target.getAbsolutePath())
+                .putBoolean("wifi", wifiOnly)
+                .putString("file", new File(dir(c), name).getAbsolutePath())
                 .putInt("state", DOWNLOADING)
-                .putString("error", null)
                 .apply();
+        UpdateService.start(c);
     }
 
     static void cancel(Context c) {
-        long id = sp(c).getLong("id", -1);
-        if (id >= 0) {
-            DownloadManager dm = c.getSystemService(DownloadManager.class);
-            if (dm != null) dm.remove(id);
+        UpdateService.stopWork();
+        c.stopService(new Intent(c, UpdateService.class));
+        synchronized (SegmentedDownload.class) {
+            cleanup(c, null);
         }
-        cleanup(c);
+        sp(c).edit().clear().apply();
+    }
+
+    /** ينسى الحالة من غير ما يمسح اللي اتنزّل، عشان «جرّب تاني» يكمّل. */
+    static void forget(Context c) {
         sp(c).edit().clear().apply();
     }
 
@@ -279,70 +276,49 @@ public final class Updater {
         return f == null ? null : new File(f);
     }
 
+    static String url(Context c) {
+        return sp(c).getString("url", null);
+    }
+
+    static long size(Context c) {
+        return sp(c).getLong("size", 0);
+    }
+
+    static boolean wifiOnly(Context c) {
+        return sp(c).getBoolean("wifi", false);
+    }
+
     /** نسبة التنزيل (٠–١٠٠)، أو -١ لو مش معروفة. */
     static int progress(Context c) {
-        long id = sp(c).getLong("id", -1);
-        DownloadManager dm = c.getSystemService(DownloadManager.class);
-        if (id < 0 || dm == null) return -1;
-        try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
-            if (cur == null || !cur.moveToFirst()) return -1;
-            long done = cur.getLong(cur.getColumnIndexOrThrow(
-                    DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-            long total = cur.getLong(cur.getColumnIndexOrThrow(
-                    DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
-            if (total <= 0) total = sp(c).getLong("size", 0);
-            return total > 0 ? (int) (done * 100 / total) : -1;
-        } catch (Exception e) {
-            return -1;
-        }
-    }
-
-    /** لو التنزيل اتمسح من برّه (من إشعار النظام مثلًا) نرجع للحالة العادية. */
-    static void refresh(Context c) {
-        if (state(c) != DOWNLOADING) return;
-        long id = sp(c).getLong("id", -1);
-        DownloadManager dm = c.getSystemService(DownloadManager.class);
-        if (dm == null) return;
-        try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
-            if (cur == null || !cur.moveToFirst()) {
-                sp(c).edit().clear().apply();
-                return;
-            }
-            int status = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-            if (status == DownloadManager.STATUS_SUCCESSFUL
-                    || status == DownloadManager.STATUS_FAILED) {
-                onComplete(c, id);
-            }
-        } catch (Exception ignored) {
-        }
-    }
-
-    /** بعد ما DownloadManager يخلّص: نتأكد من الملف ونعرض التثبيت. */
-    static synchronized void onComplete(Context c, long id) {
-        if (id < 0 || id != sp(c).getLong("id", -2)) return;
-        if (state(c) != DOWNLOADING) return;
-        DownloadManager dm = c.getSystemService(DownloadManager.class);
-        int status = -1;
-        int reason = 0;
-        try (Cursor cur = dm.query(new DownloadManager.Query().setFilterById(id))) {
-            if (cur != null && cur.moveToFirst()) {
-                status = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
-                reason = cur.getInt(cur.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
-            }
-        } catch (Exception ignored) {
-        }
-
-        String ver = version(c);
+        if (UpdateService.running) return UpdateService.percent;
         File f = file(c);
-        if (status != DownloadManager.STATUS_SUCCESSFUL || f == null || !f.exists()) {
-            fail(c, reason == DownloadManager.ERROR_INSUFFICIENT_SPACE
-                    ? "مفيش مساحة كفاية على الموبايل. فضّي مساحة وجرّب تاني."
-                    : "التنزيل ما كملش. اتأكد من النت وجرّب تاني من الإعدادات.");
+        return f == null ? -1 : SegmentedDownload.percent(f, size(c));
+    }
+
+    /** التطبيق اتفتح والتنزيل كان واقف (الموبايل قفل التطبيق): نكمّله. */
+    static void refresh(Context c) {
+        if (state(c) != DOWNLOADING || UpdateService.running) return;
+        if (url(c) == null) {
+            sp(c).edit().clear().apply();
             return;
         }
-        long expected = sp(c).getLong("size", 0);
-        if (expected > 0 && f.length() != expected) {
-            fail(c, "الملف اتنزّل ناقص. جرّب تاني من الإعدادات.");
+        UpdateService.start(c);
+    }
+
+    /** بعد ما التنزيل يخلّص: نتأكد من الملف ونعرض التثبيت. */
+    static synchronized void onComplete(Context c) {
+        if (state(c) != DOWNLOADING) return;
+        String ver = version(c);
+        File f = file(c);
+        if (f == null || !f.exists()) {
+            fail(c, "التنزيل ما كملش. اتأكد من النت وجرّب تاني من الإعدادات.");
+            return;
+        }
+        long expected = size(c);
+        String digest = sp(c).getString("digest", "");
+        if ((expected > 0 && f.length() != expected)
+                || (digest.startsWith("sha256:") && !digest.equals("sha256:" + sha256(f)))) {
+            fail(c, "الملف اتنزّل مش سليم. جرّب تاني من الإعدادات.");
             return;
         }
 
@@ -375,8 +351,23 @@ public final class Updater {
                         PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
     }
 
-    private static void fail(Context c, String why) {
+    private static String sha256(File f) {
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] buf = new byte[65536];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            StringBuilder sb = new StringBuilder();
+            for (byte b : md.digest()) sb.append(String.format(java.util.Locale.US, "%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    static void fail(Context c, String why) {
         File f = file(c);
+        // التنزيل الناقص (.part) بيفضل عشان المحاولة الجاية تكمّل منه
         if (f != null) f.delete();
         sp(c).edit().putInt("state", FAILED).putString("error", why).apply();
         notifyUser(c, "تحديث صلاتي ما اتنزّلش", why, openSettings(c));

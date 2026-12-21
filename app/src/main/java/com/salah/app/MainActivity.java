@@ -120,6 +120,7 @@ public class MainActivity extends BaseActivity {
         handler.removeCallbacks(ticker);
         ticker.run();
         Scheduler.scheduleAll(this);
+        UpdatePrompt.onOpen(this);
     }
 
     @Override

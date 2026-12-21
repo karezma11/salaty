@@ -657,11 +657,8 @@ public class SettingsActivity extends BaseActivity {
     protected void onResume() {
         super.onResume();
         render();
-        // لو إشعار انتهاء التنزيل ضاع، نتأكد بنفسنا (في الخلفية: فحص التوقيع تقيل)
-        if (Updater.state(this) == Updater.DOWNLOADING) {
-            android.content.Context app = getApplicationContext();
-            new Thread(() -> Updater.refresh(app)).start();
-        }
+        // لو الموبايل قفل التطبيق والتنزيل وقف، يكمّل
+        Updater.refresh(this);
         ticker.removeCallbacks(tick);
         ticker.post(tick);
     }
@@ -725,7 +722,7 @@ public class SettingsActivity extends BaseActivity {
                         .setTitle("التنزيل ما كملش")
                         .setMessage(Updater.error(this))
                         .setPositiveButton("جرّب تاني", (d, w) -> {
-                            Updater.cancel(this);
+                            Updater.forget(this);
                             checkUpdate();
                         })
                         .setNegativeButton("إلغاء", (d, w) -> {
