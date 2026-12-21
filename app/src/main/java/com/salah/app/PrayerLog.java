@@ -36,7 +36,46 @@ public final class PrayerLog {
 
     /** يسجّل صلاة في يوم معيّن؛ زرار «صلّيت» بيبعت اليوم اللي الإشعار اتعمل فيه. */
     public static void set(Context c, String day, int prayer, int state) {
-        sp(c).edit().putInt("pl_" + day + "_" + prayer, state).apply();
+        SharedPreferences.Editor e = sp(c).edit().putInt("pl_" + day + "_" + prayer, state);
+        String onTime = "po_" + day + "_" + prayer;
+        if (state == NOT_PRAYED) {
+            e.remove(onTime);
+        } else if (stateOn(c, day, prayer) == NOT_PRAYED) {
+            // أول تسجيل: نشوف هل لسه في وقتها
+            e.putBoolean(onTime, onTimeNow(c, day, prayer));
+        }
+        e.apply();
+    }
+
+    /** {مسجّلة في وقتها، متسجّل معاها الوقت} في آخر days يوم. */
+    static int[] onTime(Context c, int days) {
+        int yes = 0, known = 0;
+        for (int d = 0; d < days; d++) {
+            for (int p : FARD) {
+                String k = "po_" + Progress.dayKey(d) + "_" + p;
+                if (!sp(c).contains(k)) continue;
+                known++;
+                if (sp(c).getBoolean(k, false)) yes++;
+            }
+        }
+        return new int[]{yes, known};
+    }
+
+    /**
+     * من أذان الصلاة لحد اللي بعده (الفجر لحد الشروق، والعشاء لحد فجر اليوم اللي بعده).
+     */
+    private static boolean onTimeNow(Context c, String day, int prayer) {
+        for (int d = 0; d <= 1; d++) {
+            if (!Progress.dayKey(d).equals(day)) continue;
+            double[] t = Scheduler.timesFor(c, -d);
+            long from = Scheduler.toMillis(-d, t[prayer]);
+            long to = prayer == PrayerTimes.ISHA
+                    ? Scheduler.toMillis(1 - d, Scheduler.timesFor(c, 1 - d)[PrayerTimes.FAJR])
+                    : Scheduler.toMillis(-d, t[prayer + 1]);
+            long now = System.currentTimeMillis();
+            return now >= from - 60000L && now < to;
+        }
+        return false;
     }
 
     /**
@@ -68,7 +107,7 @@ public final class PrayerLog {
     /** يلف بين: لم تُصلَّ ← منفردًا ← جماعة ← لم تُصلَّ. */
     public static int cycle(Context c, int daysAgo, int prayer) {
         int next = (state(c, daysAgo, prayer) + 1) % 3;
-        sp(c).edit().putInt(key(daysAgo, prayer), next).apply();
+        set(c, Progress.dayKey(daysAgo), prayer, next);
         return next;
     }
 
@@ -81,17 +120,5 @@ public final class PrayerLog {
             default:
                 return "لم تُسجّل";
         }
-    }
-
-    /** عدد الصلوات المسجّلة في آخر عدد أيام. */
-    public static int countIn(Context c, int days, boolean jamaaOnly) {
-        int n = 0;
-        for (int d = 0; d < days; d++) {
-            for (int p : FARD) {
-                int st = state(c, d, p);
-                if (jamaaOnly ? st == JAMAA : st != NOT_PRAYED) n++;
-            }
-        }
-        return n;
     }
 }

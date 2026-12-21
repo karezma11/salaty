@@ -6,11 +6,10 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** سجل الصلوات اليومي. */
+/** سجل الصلوات: إحصائيات الأسبوع فوق، وتحتها صلوات النهارده للتسجيل. */
 public class PrayerLogActivity extends BaseActivity {
 
     private LinearLayout list;
-    private TextView sub;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -19,17 +18,28 @@ public class PrayerLogActivity extends BaseActivity {
         TextView title = findViewById(R.id.screenTitle);
         title.setText("سجل الصلوات");
         Ui.applyNaskh(title, true);
-        sub = findViewById(R.id.screenSub);
+        ((TextView) findViewById(R.id.screenSub)).setText(
+                "اضغط على الصلاة لتسجيلها: منفردًا ← جماعة ← إلغاء");
         list = findViewById(R.id.list);
-        render();
     }
 
     private void render() {
         list.removeAllViews();
-        sub.setText("اضغط على الصلاة لتسجيلها: منفردًا ← جماعة ← إلغاء");
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.VERTICAL);
+        PrayerStatsView.fill(stats);
+        list.addView(stats);
+
+        TextView today = new TextView(this);
+        today.setText("صلوات النهارده");
+        today.setTextSize(15);
+        today.setTextColor(getColor(R.color.ink));
+        Ui.applyNaskh(today, true);
+        int side = Math.round(20 * getResources().getDisplayMetrics().density);
+        today.setPadding(side, side / 3, side, side / 2);
+        list.addView(today);
 
         LayoutInflater inflater = LayoutInflater.from(this);
-
         for (int p : PrayerLog.FARD) {
             final int prayer = p;
             View row = inflater.inflate(R.layout.item_setting, list, false);
@@ -41,51 +51,13 @@ public class PrayerLogActivity extends BaseActivity {
             row.setOnClickListener(v -> {
                 int st = PrayerLog.cycle(this, 0, prayer);
                 value.setText(PrayerLog.label(st));
-                updateStats();
+                PrayerStatsView.fill(stats);
                 // علامات ✓ وزراير «صلّيت» في الإشعارات تفضل زي السجل
                 Notifications.updateTimes(this);
                 AdhanService.refreshIfRunning();
             });
             list.addView(row);
         }
-
-        statsView = inflater.inflate(R.layout.item_setting, list, false);
-        TextView l = statsView.findViewById(R.id.label);
-        l.setText("الإحصائية");
-        Ui.applyNaskh(l, true);
-        statsView.setClickable(false);
-        list.addView(statsView);
-        updateStats();
-
-        // آخر سبع أيام
-        for (int d = 1; d <= 7; d++) {
-            int done = 0, jamaa = 0;
-            for (int p : PrayerLog.FARD) {
-                int st = PrayerLog.state(this, d, p);
-                if (st != PrayerLog.NOT_PRAYED) done++;
-                if (st == PrayerLog.JAMAA) jamaa++;
-            }
-            if (done == 0) continue;
-            View row = inflater.inflate(R.layout.item_setting, list, false);
-            TextView label = row.findViewById(R.id.label);
-            label.setText("من " + Ui.arabicDigits(d) + " يوم");
-            Ui.applyNaskh(label, true);
-            ((TextView) row.findViewById(R.id.value)).setText(
-                    Ui.arabicDigits(done) + " من ٥ · " + Ui.arabicDigits(jamaa) + " جماعة");
-            row.setClickable(false);
-            list.addView(row);
-        }
-    }
-
-    private View statsView;
-
-    private void updateStats() {
-        if (statsView == null) return;
-        int month = PrayerLog.countIn(this, 30, false);
-        int jamaa = PrayerLog.countIn(this, 30, true);
-        ((TextView) statsView.findViewById(R.id.value)).setText(
-                "آخر ٣٠ يوم: " + Ui.arabicDigits(month) + " صلاة · "
-                        + Ui.arabicDigits(jamaa) + " في جماعة");
     }
 
     @Override

@@ -46,7 +46,7 @@ public final class Scheduler {
         return t;
     }
 
-    private static long toMillis(int dayOffset, double hours) {
+    static long toMillis(int dayOffset, double hours) {
         Calendar cal = Calendar.getInstance();
         cal.add(Calendar.DAY_OF_YEAR, dayOffset);
         int minutes = (int) Math.round(hours * 60.0);

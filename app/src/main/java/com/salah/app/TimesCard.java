@@ -204,7 +204,7 @@ final class TimesCard {
     }
 
     /** رمز كل صلاة: فجر، شروق، ظهر، عصر، مغرب، عشاء. */
-    private static void drawIcon(Canvas cv, int i, float x, float y, int color) {
+    static void drawIcon(Canvas cv, int i, float x, float y, int color) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(color);
         Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
