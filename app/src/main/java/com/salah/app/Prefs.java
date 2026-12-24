@@ -358,6 +358,37 @@ public final class Prefs {
         sp(c).edit().putBoolean("word_light", on).apply();
     }
 
+    /** شكل شاشة التلاوة من ReciteStyle، و0 = الشكل العادي. */
+    static int reciteScreen(Context c) {
+        int id = sp(c).getInt("recite_screen", ReciteStyle.CLASSIC);
+        return id < 0 || id > ReciteStyle.COUNT ? ReciteStyle.CLASSIC : id;
+    }
+
+    /** نور الكلمة من ١ لـ ١٢ (لو ماتختارش: اللي الشكل بيجي بيه)، و0 = الآية كلها من غير كلمات. */
+    static int reciteLight(Context c, ReciteStyle style) {
+        if (!wordLight(c)) return 0;
+        int light = sp(c).getInt("recite_light", 0);
+        return light < 1 || light > ReciteStyle.LIGHTS.length ? style.light : light;
+    }
+
+    static void setRecite(Context c, int screen, int light) {
+        SharedPreferences.Editor e = sp(c).edit().putInt("recite_screen", screen);
+        if (screen != ReciteStyle.CLASSIC) {
+            e.putBoolean("word_light", light > 0);
+            if (light > 0) e.putInt("recite_light", light);
+        }
+        e.apply();
+    }
+
+    /** شاف دعوة الأشكال الجديدة في شاشة السورة، أو قفلها. */
+    static boolean seenRecite(Context c) {
+        return sp(c).getBoolean("seen_recite", false) || reciteScreen(c) != ReciteStyle.CLASSIC;
+    }
+
+    static void setSeenRecite(Context c) {
+        sp(c).edit().putBoolean("seen_recite", true).apply();
+    }
+
     public static boolean adhkarReminder(Context c) {
         return sp(c).getBoolean("adhkar_reminder", true);
     }

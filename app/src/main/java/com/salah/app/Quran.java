@@ -154,6 +154,19 @@ public final class Quran {
         return hits;
     }
 
+    /**
+     * علامة الوقف مكتوبة لوحدها بين مسافتين، فكانت ممكن تنزل في أول السطر اللي بعد كلمتها.
+     * المسافة اللي قبلها (واللي بعد ۞) بتبقى مابتتكسرش، وطول النص زي ما هو.
+     */
+    static String keepMarks(String text) {
+        char[] t = text.toCharArray();
+        for (int i = 1; i < t.length - 1; i++) {
+            if (t[i] == ' ' && (t[i + 1] >= '\u06D6' && t[i + 1] <= '\u06DB' || t[i + 1] == '\u06E9'
+                    || t[i - 1] == '\u06DE')) t[i] = '\u00A0';
+        }
+        return new String(t);
+    }
+
     /** رقم الآية بالأرقام العربية الهندية داخل علامة نهاية الآية. */
     public static String ayaMark(int n) {
         String digits = "٠١٢٣٤٥٦٧٨٩";
@@ -161,7 +174,8 @@ public final class Quran {
         for (char ch : String.valueOf(n).toCharArray()) {
             sb.append(digits.charAt(ch - '0'));
         }
-        return " ۝" + sb + " ";
+        // مسافة مابتتكسرش: العلامة تنزل مع آخر كلمة، ماتبدأش سطر لوحدها
+        return "\u00A0۝" + sb + " ";
     }
 
     private static void close(BufferedReader r) {

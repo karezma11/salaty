@@ -121,7 +121,22 @@ public class WordTimingsTest {
         // أول التوبة مفيهاش بسملة، والفاتحة البسملة هي الآية
         assertEquals(0, WordTimings.words(sura(9)[1], 9, 1)[0]);
         assertEquals(0, WordTimings.words(sura(1)[1], 1, 1)[0]);
-        assertArrayEquals(new int[]{0, 2, 5, 7}, WordTimings.words("قل ۖ هو ۝٢ ", 5, 2));
+        assertArrayEquals(new int[]{0, 2, 5, 7}, WordTimings.words("قل ۖ هو\u00A0۝٢ ", 5, 2));
+    }
+
+    /** المسافة اللي مابتتكسرش قبل علامة الوقف مابتغيّرش عدد الكلمات ولا أماكنها في أي آية. */
+    @Test
+    public void pauseMarksStayWithTheirWord() throws IOException {
+        for (int s = 1; s <= 114; s++) {
+            String[] ayas = sura(s);
+            for (int a = 1; a < ayas.length; a++) {
+                String kept = Quran.keepMarks(ayas[a]);
+                assertEquals(ayas[a].length(), kept.length());
+                assertFalse(s + ":" + a, kept.matches("(?s).* [\u06D6-\u06DB\u06E9].*"));
+                assertArrayEquals(s + ":" + a, WordTimings.words(ayas[a], s, a),
+                        WordTimings.words(kept, s, a));
+            }
+        }
     }
 
     @Test

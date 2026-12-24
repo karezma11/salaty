@@ -138,12 +138,12 @@ final class WordTimings {
      * بس مش في ملف الصوت (بالعدد مش بالنص، لأن «بِّسْمِ» مكتوبة غير كده في التين والقدر).
      */
     static int[] words(String text, int sura, int ayah) {
-        int skip = ayah == 1 && sura != 1 && sura != 9 ? 4 : 0;
+        int skip = ayah == 1 && basmala(sura) ? 4 : 0;
         int[] spots = new int[text.length() + 2];
         int n = 0;
         for (int start = 0; start < text.length(); ) {
-            int end = text.indexOf(' ', start);
-            if (end < 0) end = text.length();
+            int end = start;
+            while (end < text.length() && text.charAt(end) != ' ' && text.charAt(end) != '\u00A0') end++;
             if (hasLetter(text, start, end) && skip-- <= 0) {
                 spots[n++] = start;
                 spots[n++] = end;
@@ -151,6 +151,19 @@ final class WordTimings {
             start = end + 1;
         }
         return Arrays.copyOf(spots, n);
+    }
+
+    /** الآية الأولى والبسملة في سطر لوحدها: السطر الجديد مكان مسافة، فأماكن الحروف مابتتغيّرش. */
+    static String basmalaLine(String first, int sura) {
+        if (!basmala(sura)) return first;
+        int at = -1;
+        for (int i = 0; i < 4; i++) at = first.indexOf(' ', at + 1);
+        return at < 0 ? first : first.substring(0, at) + "\n" + first.substring(at + 1);
+    }
+
+    /** البسملة في الفاتحة آية لوحدها، والتوبة من غير بسملة. */
+    private static boolean basmala(int sura) {
+        return sura != 1 && sura != 9;
     }
 
     private static boolean hasLetter(String text, int from, int to) {

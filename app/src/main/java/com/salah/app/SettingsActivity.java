@@ -143,6 +143,8 @@ public class SettingsActivity extends BaseActivity {
             render();
         });
         row("المظهر", themeLabel(), v -> pickTheme());
+        row("شكل شاشة التلاوة", reciteLabel(),
+                v -> startActivity(new Intent(this, ReciteStyleActivity.class)));
         row("السما الحيّة في الرئيسية", Prefs.liveSky(this)
                 ? "الشمس والقمر في مكانهم دلوقتي" : "متوقفة — لون أخضر ثابت", v -> {
             Prefs.setLiveSky(this, !Prefs.liveSky(this));
@@ -324,6 +326,14 @@ public class SettingsActivity extends BaseActivity {
         return bad == 0 ? "آخر " + Ui.arabicDigits(known) + " أذانات تمام ✓"
                 : Ui.arabicDigits(bad) + " من آخر " + Ui.arabicDigits(known)
                         + " ماطلعوش — اضغط للسبب";
+    }
+
+    private String reciteLabel() {
+        int id = Prefs.reciteScreen(this);
+        if (id == ReciteStyle.CLASSIC) return "العادي · فيه ١٢ شكل تاني ونور للكلمة";
+        ReciteStyle s = ReciteStyle.of(id);
+        int light = Prefs.reciteLight(this, s);
+        return s.name + (light == 0 ? "" : " · نور: " + ReciteStyle.LIGHTS[light - 1]);
     }
 
     private String themeLabel() {

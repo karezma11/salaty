@@ -50,6 +50,7 @@
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:src="@drawable/ic_settings"
+            android:tint="@color/green_700"
             android:contentDescription="@null" />
         <TextView style="@style/NavLabel" android:text="المزيد" />
     </LinearLayout>

@@ -11,6 +11,7 @@ public final class Ui {
 
     private static Typeface quran;
     private static Typeface naskh;
+    private static Typeface bold;
     private static boolean loaded;
 
     private Ui() {
@@ -21,6 +22,7 @@ public final class Ui {
         loaded = true;
         quran = byName(c, "amiri_quran");
         naskh = byName(c, "amiri_regular");
+        bold = byName(c, "amiri_bold");
     }
 
     /** يحمّل خط بالاسم، ويرجع null لو الملف مش موجود. */
@@ -67,5 +69,11 @@ public final class Ui {
     public static Typeface naskhTypeface(Context c) {
         load(c);
         return naskh;
+    }
+
+    /** الأميري التقيل نفسه، مش العادي متخّن بالكود. */
+    static Typeface boldTypeface(Context c) {
+        load(c);
+        return bold;
     }
 }

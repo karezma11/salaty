@@ -58,6 +58,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".ReciteStyleActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".QuranSearchActivity"
             android:exported="false" />
 

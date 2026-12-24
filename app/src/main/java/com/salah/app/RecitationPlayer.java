@@ -72,6 +72,11 @@ public final class RecitationPlayer {
         }
     }
 
+    /** واقفة بإيد المستخدم، مش السكتة اللي بين آية والتانية. */
+    static boolean isPaused() {
+        return player != null && paused;
+    }
+
     public static boolean isActive() {
         return player != null;
     }
@@ -347,6 +352,7 @@ public final class RecitationPlayer {
             });
             releaseOnly();
             player = mp;
+            paused = false;
             mp.prepareAsync();
             fireAyah();
             return true;

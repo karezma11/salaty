@@ -129,8 +129,8 @@ public class AdhkarSessionTest {
         assertEquals("ثلاث مرات", quls.note);
         assertEquals("كل سورة في سطر", 3, quls.text.split("\n").length);
         String[] sura = quls.text.split("\n");
-        assertTrue(sura[0], sura[0].contains("أَحَدٌ ۝١ ") && sura[0].endsWith("أَحَدٌ ۝٤﴾"));
-        assertTrue(sura[1], sura[1].endsWith("حَسَدَ ۝٥﴾"));
+        assertTrue(sura[0], sura[0].contains("أَحَدٌ\u00A0۝١ ") && sura[0].endsWith("أَحَدٌ\u00A0۝٤﴾"));
+        assertTrue(sura[1], sura[1].endsWith("حَسَدَ\u00A0۝٥﴾"));
         assertTrue(sura[2], sura[2].endsWith("۝٦﴾"));
     }
 

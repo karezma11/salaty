@@ -8,14 +8,15 @@ import android.text.Spanned;
 import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AlertDialog;
 import androidx.core.content.ContextCompat;
-
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import java.util.List;
 
@@ -30,7 +31,7 @@ public class SuraActivity extends BaseActivity
 
     private ScrollView scroll;
     private TextView body, playerTitle, playerSub;
-    private FloatingActionButton playBtn;
+    private ImageView playBtn;
 
     private int suraIndex;
     private String suraTitle = "";
@@ -65,18 +66,19 @@ public class SuraActivity extends BaseActivity
     private int lastScrollY;
     private final Runnable wordTick = this::tickWord;
 
+    /** شكل من الأشكال الـ١٢، أو null = الشكل العادي (التظليل القديم زي ما هو). */
+    private ReciteScreen screen;
+    private ReciteFollow follow;
+    private final ReciteClock clock = new ReciteClock();
+    private int soundAyah, soundLength;
+    private boolean shownPaused;
+    private View invite;
+
     private final Handler main = new Handler(Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_sura);
-
-        // شريط مؤقت النوم فوق شريط التشغيل
-        android.view.View card = findViewById(R.id.playerCard);
-        android.view.ViewGroup cardParent = (android.view.ViewGroup) card.getParent();
-        sleepStrip = SleepStrip.insert(this, cardParent, cardParent.indexOfChild(card));
-
         green = ContextCompat.getColor(this, R.color.green_700);
         highlightColor = ContextCompat.getColor(this, R.color.highlight);
         boolean night = androidx.core.graphics.ColorUtils.calculateLuminance(highlightColor) < 0.4;
@@ -90,26 +92,19 @@ public class SuraActivity extends BaseActivity
         ayahCount = sura == null ? 0 : sura.ayas;
 
         suraTitle = sura == null ? "" : sura.name;
-        TextView name = findViewById(R.id.suraName);
-        name.setText(sura == null ? "سورة" : "سورة " + sura.name);
-        Ui.applyNaskh(name, true);
-        ((TextView) findViewById(R.id.suraMeta)).setText(sura == null ? ""
-                : sura.type + " · "
-                + Ui.arabicDigits(sura.ayas) + " آية");
+        ReciteStyle style = chosenStyle();
+        if (style == null) showClassic();
+        else showStyled(style);
 
-        findViewById(R.id.suraName).setOnLongClickListener(v -> {
+        TextView name = screen == null ? findViewById(R.id.suraName) : screen.title;
+        name.setText(sura == null ? "سورة" : "سورة " + sura.name);
+        TextView meta = screen == null ? findViewById(R.id.suraMeta) : screen.sub;
+        meta.setText(sura == null ? "" : sura.type + " · " + Ui.arabicDigits(sura.ayas) + " آية");
+        name.setOnLongClickListener(v -> {
             askAyahNumber();
             return true;
         });
-        scroll = findViewById(R.id.scroll);
-        body = findViewById(R.id.body);
-        playerTitle = findViewById(R.id.playerTitle);
-        playerSub = findViewById(R.id.playerSub);
-        playBtn = findViewById(R.id.playBtn);
 
-        Ui.applyQuranFont(body);
-        Ui.applyNaskh(playerTitle, true);
-        body.setTextSize(Prefs.quranFontSize(this));
         glide = new ReadGlide(this, scroll, body);
         loadBodyAsync();
 
@@ -134,8 +129,6 @@ public class SuraActivity extends BaseActivity
             }
             return false;
         });
-        findViewById(R.id.fontPlus).setOnClickListener(v -> changeFont(2));
-        findViewById(R.id.fontMinus).setOnClickListener(v -> changeFont(-2));
 
         keepScreenOn(Prefs.keepScreenOn(this));
         Prefs.setLastSura(this, suraIndex);
@@ -148,6 +141,161 @@ public class SuraActivity extends BaseActivity
                 && !(RecitationPlayer.isActive() && RecitationPlayer.currentSura() == suraIndex)) {
             playBtn.post(this::togglePlay);
         }
+        // الطلب اتنفّذ: لو الشاشة اتبنت من جديد (شكل تاني أو لفّ الموبايل) مايتكررش
+        getIntent().removeExtra(EXTRA_PLAY);
+    }
+
+    // ---------- شكل الشاشة ----------
+
+    /** الشكل المختار، أو null لو العادي أو الشاشة بالعرض (الرسم متفصّل على الطول). */
+    private ReciteStyle chosenStyle() {
+        int id = Prefs.reciteScreen(this);
+        android.content.res.Configuration c = getResources().getConfiguration();
+        return id != ReciteStyle.CLASSIC && ReciteStyle.fits(c.screenWidthDp, c.screenHeightDp)
+                ? ReciteStyle.of(id) : null;
+    }
+
+    private void showClassic() {
+        setContentView(R.layout.activity_sura);
+        // شريط مؤقت النوم فوق شريط التشغيل
+        View card = findViewById(R.id.playerCard);
+        ViewGroup column = (ViewGroup) card.getParent();
+        sleepStrip = SleepStrip.insert(this, column, column.indexOfChild(card));
+
+        Ui.applyNaskh(findViewById(R.id.suraName), true);
+        scroll = findViewById(R.id.scroll);
+        body = findViewById(R.id.body);
+        playerTitle = findViewById(R.id.playerTitle);
+        playerSub = findViewById(R.id.playerSub);
+        playBtn = findViewById(R.id.playBtn);
+        Ui.applyQuranFont(body);
+        Ui.applyNaskh(playerTitle, true);
+        body.setTextSize(Prefs.quranFontSize(this));
+        findViewById(R.id.fontPlus).setOnClickListener(v -> changeFont(2));
+        findViewById(R.id.fontMinus).setOnClickListener(v -> changeFont(-2));
+        if (!Prefs.seenRecite(this)) inviteStyles(column);
+    }
+
+    private void showStyled(ReciteStyle style) {
+        screen = new ReciteScreen(this, style);
+        setContentView(screen);
+        ReciteScreen.edges(getWindow(), style.edgeTop, style.edgeBottom, style.paper,
+                style.paperFoot);
+        sleepStrip = SleepStrip.insert(this, screen.column, screen.column.getChildCount() - 1);
+        scroll = screen.scroll;
+        body = screen.body;
+        playerTitle = screen.who;
+        playerSub = screen.where;
+        playBtn = screen.play;
+        screen.fontSize(Prefs.quranFontSize(this));
+        screen.moon.setOnClickListener(v -> pickSleep());
+        screen.before.setOnClickListener(v -> stepAyah(-1));
+        screen.after.setOnClickListener(v -> stepAyah(1));
+        screen.more.setOnClickListener(v -> showPlaybackOptions());
+        follow = new ReciteFollow(screen, suraIndex, suraTitle);
+        screen.stage.light = Prefs.reciteLight(this, style);
+        screen.stage.source(this::tickStage);
+        sleepStrip.setOnChange(this::syncControls);
+    }
+
+    /** سطر مرة واحدة فوق المشغّل لغاية ما يشوف الأشكال الجديدة أو يقفله. */
+    private void inviteStyles(ViewGroup column) {
+        android.widget.LinearLayout strip = new android.widget.LinearLayout(this);
+        strip.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        strip.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        strip.setBackgroundResource(R.drawable.bg_sleep_strip);
+        float d = getResources().getDisplayMetrics().density;
+        strip.setPaddingRelative(Math.round(14 * d), 0, 0, 0);
+        int ink = ContextCompat.getColor(this, R.color.sleep_ink);
+        TextView say = new TextView(this);
+        say.setText("جديد: ١٢ شكل لشاشة التلاوة. دوس شوفهم");
+        say.setTextColor(ink);
+        say.setTextSize(14);
+        say.setMinHeight(Math.round(48 * d));
+        say.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        strip.addView(say, new android.widget.LinearLayout.LayoutParams(0, -2, 1));
+        TextView close = new TextView(this);
+        close.setText("×");
+        close.setTextColor(ink);
+        close.setTextSize(22);
+        close.setGravity(android.view.Gravity.CENTER);
+        close.setContentDescription("اقفل السطر ده");
+        strip.addView(close, Math.round(48 * d), Math.round(48 * d));
+        say.setOnClickListener(v -> openStyles());
+        close.setOnClickListener(v -> {
+            Prefs.setSeenRecite(this);
+            strip.setVisibility(View.GONE);
+        });
+        android.widget.LinearLayout.LayoutParams lp =
+                new android.widget.LinearLayout.LayoutParams(-1, -2);
+        lp.setMargins(Math.round(12 * d), Math.round(6 * d), Math.round(12 * d), Math.round(6 * d));
+        column.addView(strip, 1, lp);
+        invite = strip;
+    }
+
+    private void openStyles() {
+        startActivity(new android.content.Intent(this, ReciteStyleActivity.class));
+    }
+
+    /** رجع من شاشة الاختيار: شكل تاني = الشاشة تتبني من جديد، ونور تاني بس = يتغيّر مكانه. */
+    private boolean styleChanged() {
+        ReciteStyle want = chosenStyle();
+        if ((want == null) != (screen == null) || want != null && want != screen.style) {
+            recreate();
+            return true;
+        }
+        if (screen != null) screen.stage.light = Prefs.reciteLight(this, want);
+        return false;
+    }
+
+    private boolean mine() {
+        return RecitationPlayer.isActive() && RecitationPlayer.currentSura() == suraIndex;
+    }
+
+    /** الآية اللي فاتت أو الجاية: بالصوت لو شغّال، وفي «آية آية» بالقراية كمان. */
+    private void stepAyah(int by) {
+        int to = (mine() ? RecitationPlayer.currentAyah() : firstVisibleAyah()) + by;
+        if (to < 1 || to > ayahCount) return;
+        if (mine()) RecitationPlayer.jumpTo(to);
+        else if (bodyReady) scrollToAyah(to);
+    }
+
+    /** الآية بتتغيّر والشاشة مقفولة كمان، ومفيش لازمة نرسم وقتها. */
+    private void startStage() {
+        if (screen != null && resumed) screen.stage.start();
+    }
+
+    /** بتتنادى قبل كل رسمة: الآية والكلمة ومكان الصوت دلوقتي. */
+    private int tickStage(ReciteNow now, long time) {
+        // وقفت أو كمّلت من الإشعار أو السماعة
+        if (RecitationPlayer.isPaused() != shownPaused) syncControls();
+        if (!bodyReady || !mine()) {
+            // التلاوة خلصت أو كمّلت في سورة تانية
+            if (soundAyah != 0) syncControls();
+            soundAyah = 0;
+            int room = body.getHeight() - scroll.getHeight();
+            follow.rest(bodyReady ? firstVisibleAyah() : 1,
+                    room > 0 ? scroll.getScrollY() / (float) room : 0);
+            return ReciteStage.STOP;
+        }
+        int ayah = RecitationPlayer.currentAyah();
+        if (ayah != soundAyah) {
+            soundAyah = ayah;
+            soundLength = 0;
+            clock.reset();
+        }
+        if (clock.due(time)) {
+            int at = RecitationPlayer.positionMs();
+            if (at >= 0) {
+                clock.heard(at, time, RecitationPlayer.speed());
+                if (soundLength <= 0) soundLength = RecitationPlayer.durationMs();
+            } else {
+                clock.hold(time);
+            }
+        }
+        int word = follow.play(ayah, clock.at(time), soundLength, time);
+        if (word >= 0) followWord(ayah, word);
+        return shownPaused ? ReciteStage.WAIT : ReciteStage.MOVE;
     }
 
     /** خيارات التلاوة والحفظ. */
@@ -161,7 +309,11 @@ public class SuraActivity extends BaseActivity
                 hideText ? "أظهر النص (وضع الحفظ شغّال)" : "وضع الحفظ — إخفاء النص",
                 SleepTimer.isActive() ? "مؤقت النوم: " + SleepTimer.shortLabel() : "مؤقت النوم",
                 glide.isOn() ? "وقّف القراءة من غير إيد" : "القراءة من غير إيد"));
-        if (words) {
+        items.add("شكل الشاشة ونور الكلمة");
+        if (screen != null) {
+            items.add("كبّر الخط");
+            items.add("صغّر الخط");
+        } else if (words) {
             items.add(Prefs.wordLight(this) ? "الكلمة بتنوّر مع الشيخ ✓" : "الكلمة بتنوّر مع الشيخ: مقفولة");
         }
         new AlertDialog.Builder(this)
@@ -180,7 +332,12 @@ public class SuraActivity extends BaseActivity
                         case 4: toggleHideText(); break;
                         case 5: pickSleep(); break;
                         case 6: toggleGlide(); break;
+                        case 7: openStyles(); break;
                         default:
+                            if (screen != null) {
+                                changeFont(w == 8 ? 2 : -2);
+                                break;
+                            }
                             Prefs.setWordLight(this, !Prefs.wordLight(this));
                             refreshWords();
                     }
@@ -274,15 +431,21 @@ public class SuraActivity extends BaseActivity
     }
 
     private void pickSleep() {
-        SleepStrip.pick(this, true, () -> sleepStrip.resume());
+        SleepStrip.pick(this, true, () -> {
+            sleepStrip.resume();
+            syncControls();
+        });
     }
 
     /** وضع الحفظ: يخفي النص ويسيب الصوت. */
     private void toggleHideText() {
         hideText = !hideText;
-        body.setTextColor(hideText
-                ? 0x00000000
-                : androidx.core.content.ContextCompat.getColor(this, R.color.ink));
+        body.setTextColor(hideText ? 0x00000000
+                : screen != null ? screen.style.ink : ContextCompat.getColor(this, R.color.ink));
+        if (screen != null) {
+            screen.stage.hide = hideText;
+            screen.stage.refresh();
+        }
         refreshWords();
         Toast.makeText(this, hideText
                 ? "النص مخفي — اضغط عليه لإظهاره"
@@ -326,7 +489,8 @@ public class SuraActivity extends BaseActivity
         if (size < 16) size = 16;
         if (size > 46) size = 46;
         Prefs.setQuranFontSize(this, size);
-        body.setTextSize(size);
+        if (screen != null) screen.fontSize(size);
+        else body.setTextSize(size);
         bodyReady = false;
         loadBodyAsync();
     }
@@ -369,6 +533,11 @@ public class SuraActivity extends BaseActivity
                     body.setText(text, android.widget.TextView.BufferType.SPANNABLE);
                 }
                 bodyReady = true;
+                if (screen != null) {
+                    follow.text(text, ayahStart, ayahEnd, ayahCount);
+                    screen.stage.refresh();
+                }
+                getIntent().removeExtra(EXTRA_AYA);
                 int jump = pendingJump;
                 if (jump > 1) body.post(() -> scrollToAyah(jump));
                 startReading(Math.max(1, jump));
@@ -381,12 +550,17 @@ public class SuraActivity extends BaseActivity
 
     /** يبني نص السورة ويحفظ بداية ونهاية كل آية عشان التظليل. */
     private void build() {
-        text = new SpannableStringBuilder();
         ayahStart = new int[ayahCount + 2];
         ayahEnd = new int[ayahCount + 2];
+        if (screen != null) {
+            text = ReciteText.compose(Quran.ayas(this, suraIndex), suraIndex, screen.style.focus,
+                    ayahStart, ayahEnd, screen.body.mark);
+            return;
+        }
+        text = new SpannableStringBuilder();
         for (Quran.Aya aya : Quran.ayas(this, suraIndex)) {
             int start = text.length();
-            text.append(aya.text);
+            text.append(Quran.keepMarks(aya.text));
             int markStart = text.length();
             text.append(Quran.ayaMark(aya.number));
             text.setSpan(new ForegroundColorSpan(green), markStart, text.length(),
@@ -435,8 +609,8 @@ public class SuraActivity extends BaseActivity
     private void showTafsirAtTouch() {
         android.text.Layout layout = body.getLayout();
         if (layout == null) return;
-        int line = layout.getLineForVertical((int) touchY);
-        int offset = layout.getOffsetForHorizontal(line, touchX);
+        int line = layout.getLineForVertical((int) touchY - body.getTotalPaddingTop());
+        int offset = layout.getOffsetForHorizontal(line, touchX - body.getTotalPaddingLeft());
         int found = -1;
         for (int a = 1; a < ayahStart.length; a++) {
             if (ayahEnd[a] == 0) continue;
@@ -534,9 +708,13 @@ public class SuraActivity extends BaseActivity
 
     private void syncControls() {
         boolean mine = RecitationPlayer.currentSura() == suraIndex && RecitationPlayer.isActive();
-        boolean playing = mine && RecitationPlayer.isPlaying();
+        shownPaused = RecitationPlayer.isPaused();
+        boolean playing = mine && !shownPaused;
         playBtn.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
-        if (mine) {
+        playBtn.setContentDescription(playing ? "وقّف مؤقتًا" : "شغّل التلاوة");
+        if (screen != null) {
+            syncStyled(mine);
+        } else if (mine) {
             playerTitle.setText(playing ? "جاري التلاوة" : "التلاوة متوقفة مؤقتًا");
             playerSub.setText("الآية " + Ui.arabicDigits(RecitationPlayer.currentAyah())
                     + " من " + Ui.arabicDigits(ayahCount));
@@ -551,8 +729,32 @@ public class SuraActivity extends BaseActivity
         }
     }
 
+    private void syncStyled(boolean mine) {
+        // التنقّل بالآية محتاج صوت شغّال، إلا في «آية آية» فبيقلّب الآيات
+        boolean steps = mine || screen.style.focus;
+        for (ImageView b : new ImageView[]{screen.before, screen.after}) {
+            b.setEnabled(steps);
+            b.setAlpha(steps ? 1 : 0.4f);
+        }
+        screen.moon.setImageResource(
+                SleepTimer.isActive() ? R.drawable.ic_sleep_on : R.drawable.ic_sleep);
+        if (!mine && DownloadService.activeSura() == suraIndex) {
+            playerTitle.setText("جاري التحميل...");
+            return;
+        }
+        playerTitle.setText(Reciters.current(this).name);
+        playerSub.setText(mine ? "الآية " + Ui.arabicDigits(RecitationPlayer.currentAyah())
+                + " من " + Ui.arabicDigits(ayahCount)
+                : Recitation.available(this, suraIndex) ? "دوس للتلاوة"
+                : "دوس للتحميل مرة واحدة");
+    }
+
     private void scrollToAyah(int ayah) {
         if (ayah < 1 || ayah >= ayahStart.length) return;
+        if (screen != null) {
+            screen.reveal(ayahStart[ayah], ayahEnd[ayah], true);
+            return;
+        }
         android.text.Layout layout = body.getLayout();
         if (layout == null) return;
         int line = layout.getLineForOffset(ayahStart[ayah]);
@@ -563,6 +765,11 @@ public class SuraActivity extends BaseActivity
     /** يظلل الآية الجارية ويمرّر الشاشة ناحيتها. */
     private void highlightAyah(int ayah) {
         if (!bodyReady || ayah < 1 || ayah >= ayahStart.length) return;
+        if (screen != null) {
+            body.post(() -> scrollToAyah(ayah));
+            startStage();
+            return;
+        }
         CharSequence shown = body.getText();
         if (!(shown instanceof android.text.Spannable)) return;
         android.text.Spannable sp = (android.text.Spannable) shown;
@@ -599,6 +806,10 @@ public class SuraActivity extends BaseActivity
             main.post(() -> {
                 if (!reciter.equals(timingsOf)) return;
                 timings = t;
+                if (screen != null) {
+                    follow.timings(t, opening || !mine() ? 0 : RecitationPlayer.currentAyah());
+                    return;
+                }
                 // لو القارئ اتغيّر في النص، الآية الشغالة لسه بصوت القديم: نبدأ من اللي بعدها
                 if (opening) refreshWords();
             });
@@ -606,12 +817,14 @@ public class SuraActivity extends BaseActivity
     }
 
     private void refreshWords() {
+        if (screen != null) return;
         prepareWords(RecitationPlayer.isActive() && RecitationPlayer.currentSura() == suraIndex
                 ? RecitationPlayer.currentAyah() : 0);
     }
 
     /** يجهّز كلمات الآية. لو مفيش توقيت مطابق للنص بالعدد، الآية بتفضل متظللة كلها زي الأول. */
     private void prepareWords(int ayah) {
+        if (screen != null) return;
         clearWord();
         wordTimes = null;
         // وضع الحفظ: نور الكلمة كان هيكشف مكانها
@@ -671,7 +884,7 @@ public class SuraActivity extends BaseActivity
             return;
         }
         litWord = word;
-        followWord(start);
+        followWord(wordAyah, start);
     }
 
     private void clearWord() {
@@ -683,15 +896,15 @@ public class SuraActivity extends BaseActivity
     }
 
     /** الآية الأطول من الشاشة: سطر الكلمة بيفضل في التلت اللي في النص، إلا لو المستخدم لسه لامس الشاشة. */
-    private void followWord(int offset) {
+    private void followWord(int ayah, int offset) {
         android.text.Layout layout = body.getLayout();
         if (layout == null) return;
         int line = layout.getLineForOffset(offset);
         if (line == litLine) return;
         litLine = line;
         int third = scroll.getHeight() / 3;
-        int ayahHeight = layout.getLineBottom(layout.getLineForOffset(ayahEnd[wordAyah] - 1))
-                - layout.getLineTop(layout.getLineForOffset(ayahStart[wordAyah]));
+        int ayahHeight = layout.getLineBottom(layout.getLineForOffset(ayahEnd[ayah] - 1))
+                - layout.getLineTop(layout.getLineForOffset(ayahStart[ayah]));
         if (ayahHeight < 2 * third || sinceTouch() < 5000) return;
         int y = layout.getLineTop(line) + body.getTop() + body.getPaddingTop();
         int onScreen = y - scroll.getScrollY();
@@ -740,6 +953,7 @@ public class SuraActivity extends BaseActivity
             }
             highlight = null;
             prepareWords(0);
+            startStage();
             if (lastHeard == ayahCount) recordTo(ayahCount + 1);
             lastHeard = 0;
             startReading(Math.max(1, firstVisibleAyah()));
@@ -774,6 +988,8 @@ public class SuraActivity extends BaseActivity
     @Override
     protected void onResume() {
         super.onResume();
+        if (styleChanged()) return;
+        if (invite != null && Prefs.seenRecite(this)) invite.setVisibility(View.GONE);
         resumed = true;
         loadTimings();
         DownloadService.setListener(this);
@@ -782,6 +998,7 @@ public class SuraActivity extends BaseActivity
             highlightAyah(RecitationPlayer.currentAyah());
         }
         syncControls();
+        startStage();
         sleepStrip.resume();
         // الوقت والشاشة مقفولة مش محسوب
         if (bodyReady) {
@@ -797,6 +1014,7 @@ public class SuraActivity extends BaseActivity
     protected void onPause() {
         resumed = false;
         main.removeCallbacks(wordTick);
+        if (screen != null) screen.stage.stop();
         glide.pause();
         savePosition();
         sleepStrip.pause();
@@ -817,14 +1035,26 @@ public class SuraActivity extends BaseActivity
         if (a < 1) return;
         Prefs.setLastAyah(this, suraIndex, a);
         // آخر السورة ظاهر على الشاشة = خلّصها
-        recordTo(scroll.canScrollVertically(1) ? a : ayahCount + 1);
+        recordTo(endVisible() ? ayahCount + 1 : a);
         startReading(a);
+    }
+
+    /** آخر سطر باين. الأشكال فيها فراغ تحت الكلام، فمش لازم يلف لآخر الفراغ. */
+    private boolean endVisible() {
+        if (screen == null) return !scroll.canScrollVertically(1);
+        return scroll.getScrollY() + scroll.getHeight()
+                >= body.getHeight() - body.getPaddingBottom();
     }
 
     private int firstVisibleAyah() {
         android.text.Layout layout = body.getLayout();
         if (layout == null || ayahStart == null) return 0;
         int top = Math.max(0, scroll.getScrollY() - body.getTop());
+        if (screen != null) {
+            // في «آية آية» اللي بتتقري هي اللي في النص مش اللي على الحرف
+            top = Math.max(0, top - body.getPaddingTop()
+                    + (screen.style.focus ? scroll.getHeight() / 2 : 0));
+        }
         int offset = layout.getLineStart(layout.getLineForVertical(top));
         for (int a = 1; a < ayahStart.length; a++) {
             if (ayahEnd[a] != 0 && offset <= ayahEnd[a]) return a;

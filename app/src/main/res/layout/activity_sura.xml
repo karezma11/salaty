@@ -104,6 +104,7 @@
                     android:id="@+id/playerSub"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
                     android:textColor="@color/ink_soft"
                     android:textSize="12sp" />
             </LinearLayout>
