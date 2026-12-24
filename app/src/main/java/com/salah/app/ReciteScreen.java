@@ -42,6 +42,8 @@ final class ReciteScreen extends FrameLayout {
     private final float d;
     private int fontSp;
     private int laidW, laidH;
+    /** السورة من غير سطر بسملة فوق أول آية (الفاتحة والتوبة). */
+    boolean bare;
 
     ReciteScreen(Context c, ReciteStyle style) {
         super(c);
@@ -195,7 +197,7 @@ final class ReciteScreen extends FrameLayout {
             ((LinearLayout.LayoutParams) scroll.getLayoutParams()).bottomMargin =
                     Math.round(style.gapFor(tall) * u);
             // «آية آية»: أول آية وآخر آية لازم يعرفوا ييجوا في النص هما كمان
-            int above = Math.round((style.focus ? tall * 0.18f : 4) * u);
+            int above = Math.round((style.focus ? tall * (bare ? 0.25f : 0.18f) : 4) * u);
             int under = Math.round((style.focus ? tall * 0.22f : 20) * u);
             int side = Math.round(style.side * u);
             body.setPadding(side, above, side, under);

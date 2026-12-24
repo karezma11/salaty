@@ -29,8 +29,9 @@ final class ReciteNow {
     float lit;
     /** الكلمة خلصت ولسه اللي بعدها مابدأتش. */
     boolean read;
-    /** الكلمة نفسها، لقلب الوردة. */
-    String text = "";
+    /** الكلمة نفسها، لقلب الوردة، واسم السورة لو النص مخفي (وضع الحفظ). */
+    String text = "", name = "";
+    boolean hide;
 
     /** يحسب الكلمة من مكان الصوت في ملف الآية. */
     void at(WordTimings.Aya a, float ms) {

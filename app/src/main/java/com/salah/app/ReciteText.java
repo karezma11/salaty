@@ -2,6 +2,7 @@ package com.salah.app;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Shader;
 import android.text.Layout;
 import android.text.SpannableString;
@@ -10,9 +11,8 @@ import android.text.Spanned;
 import android.text.StaticLayout;
 import android.text.TextDirectionHeuristics;
 import android.text.TextPaint;
-import android.text.style.CharacterStyle;
-import android.text.style.RelativeSizeSpan;
-import android.text.style.UpdateAppearance;
+import android.text.style.MetricAffectingSpan;
+import android.util.SparseArray;
 
 import androidx.appcompat.widget.AppCompatTextView;
 
@@ -31,7 +31,7 @@ final class ReciteText extends AppCompatTextView {
      * السطر اللي فوقها وتبان كأنها بتاعته.
      */
     private static final float LINES = 0.86f;
-    /** الحروف بتنزل تحت السطر لحد هنا، فالقصّ بين كل سطرين بيبقى عنده مش عند حدود Layout. */
+    /** الحد بين كل سطرين: تحت أغلب الحروف، مش عند حدود Layout. */
     private static final float DROP = 0.67f;
 
     /** لون علامات الآيات في الرسمة الجاية. */
@@ -78,6 +78,8 @@ final class ReciteText extends AppCompatTextView {
     private static final class Page implements RecitePage {
         final Layout l;
         final int[] mark;
+        private final SparseArray<Row> rows = new SparseArray<>();
+        private final Matrix own = new Matrix(), moved = new Matrix();
 
         Page(Layout l, int[] mark) {
             this.l = l;
@@ -127,21 +129,64 @@ final class ReciteText extends AppCompatTextView {
         }
 
         @Override
-        public void draw(Canvas c, int color, Shader shader, int markColor) {
+        public void draw(Canvas c, int first, int last, int color, Shader shader, int markColor) {
             TextPaint p = l.getPaint();
             int oldColor = p.getColor();
             Shader oldShader = p.getShader();
             p.setColor(color);
-            p.setShader(shader);
             mark[0] = markColor;
-            l.draw(c);
+            if (shader != null) shader.getLocalMatrix(own);
+            for (int i = first; i <= last; i++) {
+                Row r = row(i);
+                if (shader != null) {
+                    // التدرّج متظبط على أماكن الصفحة، والسطر متزحلق لمكانه
+                    moved.set(own);
+                    moved.postTranslate(-r.x, -r.y);
+                    shader.setLocalMatrix(moved);
+                }
+                p.setShader(shader);
+                c.translate(r.x, r.y);
+                r.one.draw(c);
+                c.translate(-r.x, -r.y);
+            }
+            if (shader != null) shader.setLocalMatrix(own);
             p.setColor(oldColor);
             p.setShader(oldShader);
         }
+
+        private Row row(int i) {
+            Row r = rows.get(i);
+            if (r == null) {
+                // اللي باين على الشاشة عمره ما بيوصل للعدد ده
+                if (rows.size() > 60) rows.clear();
+                rows.put(i, r = new Row(l, i));
+            }
+            return r;
+        }
     }
 
-    /** علامة الآية لونها بيتغيّر مع الشكل من غير ما النص يتقاس من جديد. */
-    private static final class MarkInk extends CharacterStyle implements UpdateAppearance {
+    /**
+     * سطر واحد لوحده، ومكانه في الصفحة. كسرة «ٱلرَّحِيمِ» وعلامات الوقف بيعدّوا حدود سطرهم على
+     * السطر اللي جنبه، فلو السورة كلها Layout واحد القصّ بيقطع حتة منهم. ومع كده السورة الطويلة
+     * بتترسم بسرعة القصيرة: السطر مافيهوش غير علامات آياته.
+     */
+    private static final class Row {
+        final Layout one;
+        final float x, y;
+
+        Row(Layout l, int line) {
+            int first = l.getLineStart(line), last = l.getLineEnd(line);
+            if (last > first && l.getText().charAt(last - 1) == '\n') last--;
+            CharSequence text = new SpannableString(l.getText().subSequence(first, last));
+            one = StaticLayout.Builder.obtain(text, 0, text.length(), l.getPaint(), 2 * l.getWidth())
+                    .setTextDirection(TextDirectionHeuristics.RTL).build();
+            x = l.getLineRight(line) - one.getPrimaryHorizontal(0);
+            y = l.getLineBaseline(line) - one.getLineBaseline(0);
+        }
+    }
+
+    /** علامة الآية: أصغر من الكلام، ولونها بيتغيّر مع الشكل من غير ما النص يتقاس من جديد. */
+    private static final class MarkInk extends MetricAffectingSpan {
         private final int[] color;
 
         MarkInk(int[] color) {
@@ -149,7 +194,13 @@ final class ReciteText extends AppCompatTextView {
         }
 
         @Override
+        public void updateMeasureState(TextPaint p) {
+            p.setTextSize(p.getTextSize() * 0.8f);
+        }
+
+        @Override
         public void updateDrawState(TextPaint p) {
+            updateMeasureState(p);
             p.setShader(null);
             p.setColor(color[0]);
         }
@@ -172,8 +223,6 @@ final class ReciteText extends AppCompatTextView {
             text.append(oneByOne && !last ? sign.substring(0, sign.length() - 1) + "\n" : sign);
             text.setSpan(new MarkInk(markColor), m, text.length(),
                     Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            text.setSpan(new RelativeSizeSpan(0.8f), m, text.length(),
-                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             if (aya.number < start.length) {
                 start[aya.number] = from;
                 end[aya.number] = text.length();
@@ -194,12 +243,14 @@ final class ReciteText extends AppCompatTextView {
         a.line = new int[n];
         a.left = new float[n];
         a.right = new float[n];
+        a.meem = new boolean[n];
         for (int i = 0; i < n; i++) {
             int from = start + spots[2 * i];
             int line = l.getLineForOffset(from);
             a.line[i] = line;
             a.right[i] = ruler.x(line, from);
             a.left[i] = ruler.leftOf(line, start + spots[2 * i + 1]);
+            a.meem[i] = l.getText().charAt(start + spots[2 * i + 1] - 1) == '\u06E2';
         }
         return a;
     }
@@ -210,7 +261,7 @@ final class ReciteText extends AppCompatTextView {
      */
     private static final class Ruler {
         private final Layout l;
-        private Layout one;
+        private Row row;
         private int line = -1, first;
 
         Ruler(Layout l) {
@@ -221,14 +272,10 @@ final class ReciteText extends AppCompatTextView {
             if (at != line) {
                 line = at;
                 first = l.getLineStart(at);
-                int last = l.getLineEnd(at);
-                if (last > first && l.getText().charAt(last - 1) == '\n') last--;
-                CharSequence text = new SpannableString(l.getText().subSequence(first, last));
-                one = StaticLayout.Builder.obtain(text, 0, text.length(), l.getPaint(), 2 * l.getWidth())
-                        .setTextDirection(TextDirectionHeuristics.RTL).build();
+                row = new Row(l, at);
             }
-            int k = Math.min(offset - first, one.getText().length());
-            return l.getLineRight(at) - one.getPrimaryHorizontal(0) + one.getPrimaryHorizontal(k);
+            int k = Math.min(offset - first, row.one.getText().length());
+            return row.x + row.one.getPrimaryHorizontal(k);
         }
 
         /** الحد الشمال لكلام بيخلص عند offset: لو الحرف ده نزل للسطر اللي بعده يبقى آخر السطر. */

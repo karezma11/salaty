@@ -31,6 +31,8 @@ final class ReciteInk {
 
     /** نص الكلمة بتشكيلها فوق السطر، ونص المسافة بين كلمتين: من حجم الخط. */
     private static final float MID = 0.59f, GAP = 0.12f;
+    /** أبعد مكان بيوصله الحبر فوق السطر (علامة الوقف) وتحته (تنوين الكسر)، من حجم الخط. */
+    private static final float ABOVE = 2, BELOW = 1.1f;
 
     /** الكلام فوق ورقة الدهب: غامق في كل الأشكال. */
     private static final int DARK = 0xFF241800;
@@ -80,7 +82,10 @@ final class ReciteInk {
     private final float[] edge = new float[ZONES];
 
     // حتة الكلام المستنية تترسم
-    private float runLeft, runTop, runRight, runBottom;
+    private int runFirst, runLast;
+    private float runLeft, runRight;
+    /** حد زيادة فوق وتحت للحتة دي. (البقرة أطول من FAR، فالطول مالوش غير الـ MAX.) */
+    private float high = -Float.MAX_VALUE, low = Float.MAX_VALUE;
     private int runColor, runMark;
     private Shader runShader;
 
@@ -274,15 +279,18 @@ final class ReciteInk {
     }
 
     private float start(int w) {
-        float gap = GAP * page.size();
+        // الميم الصغيرة طالعة من الكلمة اللي قبلها، فالقصّ بيقرّب من دي
+        float gap = (w > 0 && aya.meem[w - 1] ? 0.05f : GAP) * page.size();
         // علامة الوقف بين كلمتين بتفضل مع اللي قبلها: القصّ جنب الكلمة مش في نص المسافة كلها
         return aya.right[w] + (w > 0 && aya.line[w - 1] == aya.line[w]
                 ? Math.min(gap, (aya.left[w - 1] - aya.right[w]) / 2) : gap);
     }
 
     private float end(int w) {
-        return w + 1 < aya.line.length && aya.line[w + 1] == aya.line[w]
-                ? start(w + 1) : aya.left[w] - GAP * page.size();
+        if (w + 1 == aya.line.length) return aya.left[w] - GAP * page.size();
+        // آخر كلمة في السطر: كل اللي على شمالها بتاعها (علامة الوقف)
+        return aya.line[w + 1] == aya.line[w] ? start(w + 1)
+                : page.left(aya.line[w]) - 0.6f * page.size();
     }
 
     /**
@@ -378,6 +386,13 @@ final class ReciteInk {
             case 2:
                 look(WORD, ReciteArt.blend(ink, DARK, (on * slideOn - 0.3f) / 0.3f), null, 1);
                 break;
+            case 12:
+                // على الغامق الزجاج بنفس لون الكلمة، فالكلمة نفسها بتفتح لحد قرب الأبيض
+                if (!paper()) {
+                    look(WORD, ReciteArt.blend(said, ReciteArt.hsl(hue, 0.9f, 0.95f), on * open),
+                            null, 1);
+                }
+                break;
             case 4:
                 // بيترسموا لوحدهم بعد الباقي عشان بيكبروا فوق اللي جنبهم
                 if (grow() > 0.01f) look(WORD, 0, null, 0);
@@ -458,8 +473,21 @@ final class ReciteInk {
                 // المناطق اللي ليها نفس الشكل بتترسم مرة واحدة
                 while (k + 1 < n && color[zone[k + 1]] == color[z] && mark[zone[k + 1]] == mark[z]
                         && shader[zone[k + 1]] == shader[z]) k++;
-                run(c, i, edge[k], x, ReciteArt.fade(color[z], a), shader[z],
-                        ReciteArt.fade(mark[z], a));
+                int tone = ReciteArt.fade(color[z], a), sign = ReciteArt.fade(mark[z], a);
+                if (z == WORD && light == 2 && live) {
+                    // الغامق جوه ورقة الدهب بس: علامة الوقف طالعة فوقها على لون الشاشة
+                    flush(c);
+                    low = page.base(i) - MID * page.size() - 21 * s;
+                    run(c, i, edge[k], x, ReciteArt.fade(style.ink, a), null, sign);
+                    flush(c);
+                    high = low;
+                    low = Float.MAX_VALUE;
+                    run(c, i, edge[k], x, tone, null, sign);
+                    flush(c);
+                    high = -Float.MAX_VALUE;
+                } else {
+                    run(c, i, edge[k], x, tone, shader[z], sign);
+                }
                 x = edge[k];
             }
         }
@@ -468,17 +496,15 @@ final class ReciteInk {
 
     /** السطور الكاملة اللي ليها نفس الشكل بتتجمّع في رسمة واحدة. */
     private void run(Canvas c, int line, float l, float r, int color, Shader shader, int mark) {
-        float top = page.top(line), bottom = page.bottom(line);
-        if (l == -FAR && r == FAR && runLeft == -FAR && runRight == FAR && top == runBottom
+        if (l == -FAR && r == FAR && runLeft == -FAR && runRight == FAR && line == runLast + 1
                 && color == runColor && shader == runShader && mark == runMark) {
-            runBottom = bottom;
+            runLast = line;
             return;
         }
         flush(c);
         runLeft = l;
         runRight = r;
-        runTop = top;
-        runBottom = bottom;
+        runFirst = runLast = line;
         runColor = color;
         runShader = shader;
         runMark = mark;
@@ -487,13 +513,14 @@ final class ReciteInk {
     private void flush(Canvas c) {
         if (runColor >>> 24 != 0) {
             int save = c.save();
-            float top = Math.max(runTop, viewTop), bottom = Math.min(runBottom, viewBottom);
+            float top = Math.max(page.base(runFirst) - ABOVE * page.size(), Math.max(viewTop, high));
+            float bottom = Math.min(page.base(runLast) + BELOW * page.size(), Math.min(viewBottom, low));
             c.clipRect(runLeft, top, runRight, bottom);
             if (top < bottom) letters(c, top, bottom);
             c.restoreToCount(save);
         }
         runColor = 0;
-        runBottom = -1;
+        runLast = -2;
     }
 
     /**
@@ -505,12 +532,12 @@ final class ReciteInk {
         // القنديل والقلم تدرّجهم نفسه بيبهّت الحروف
         boolean dims = runShader != null && (light == 3 || light == 8);
         if (alpha == 255 && !dims) {
-            page.draw(c, runColor, runShader, runMark);
+            page.draw(c, runFirst, runLast, runColor, runShader, runMark);
             return;
         }
-        page.draw(c, 0, null, runMark);
+        page.draw(c, runFirst, runLast, 0, null, runMark);
         c.saveLayerAlpha(Math.max(runLeft, -width), top, Math.min(runRight, 2 * width), bottom, alpha);
-        page.draw(c, runColor | 0xFF000000, dims ? null : runShader, 0);
+        page.draw(c, runFirst, runLast, runColor | 0xFF000000, dims ? null : runShader, 0);
         if (dims) {
             veil.setShader(runShader);
             c.drawPaint(veil);
@@ -591,6 +618,8 @@ final class ReciteInk {
                 break;
             case 10:
                 glow(c, cx, mid, half, glint(0) * a * 0.6f);
+                // ورا الحروف: الحبيبات قد النقط، ولو فوقها بتتقري غلط
+                for (int i = 2; i >= 0; i--) if (heard[i] >= 0) dust(c, i);
                 break;
             case 11:
                 r = Math.max(r, l + 14 * s);
@@ -677,9 +706,6 @@ final class ReciteInk {
             case 9:
                 stitches(c, mid, on * a);
                 break;
-            case 10:
-                for (int i = 2; i >= 0; i--) if (heard[i] >= 0) dust(c, i);
-                break;
             case 11:
                 int save = c.save();
                 c.translate((slideLeft + slideRight) / 2, mid + s);
@@ -694,15 +720,18 @@ final class ReciteInk {
     /** النور ٤: الكلمة أكبر من حجمها، ومن غير ما تطلع بره الشاشة لو في أول السطر أو آخره. */
     private void grown(Canvas c, int first, int last, float g) {
         int line = aya.line[last];
-        float l = aya.left[last], r = aya.right[first], cx = (l + r) / 2, k = 1 + 0.24f * g;
+        float l = aya.left[last], r = aya.right[first], cx = (l + r) / 2;
+        // الكلمة الطويلة بتكبر أقل: آخرها المسافة اللي بينها وبين اللي جنبها
+        float k = 1 + Math.min(0.24f, 0.5f * page.size() / (r - l)) * g;
         float out = (r - l) * k / 2, room = 14 * u;
         float push = Math.max(0, -room - (cx - out)) - Math.max(0, cx + out - width - room);
         int save = c.save();
         c.translate(push, 0);
         c.scale(k, k, cx, page.base(line) - MID * page.size());
-        c.clipRect(end(last), page.top(line), start(first), page.bottom(line));
+        c.clipRect(end(last), page.base(line) - ABOVE * page.size(), start(first),
+                page.base(line) + BELOW * page.size());
         float a = shown(line);
-        page.draw(c, ReciteArt.fade(ReciteArt.blend(style.ink, style.lit, g * 1.6f), a), null,
+        page.draw(c, line, line, ReciteArt.fade(ReciteArt.blend(style.ink, style.lit, g * 1.6f), a), null,
                 ReciteArt.fade(style.mark, a));
         c.restoreToCount(save);
     }

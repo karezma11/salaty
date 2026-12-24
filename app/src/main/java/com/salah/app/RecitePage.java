@@ -29,10 +29,11 @@ interface RecitePage {
     float size();
 
     /**
-     * يرسم الحروف اللي جوه القصّ الحالي للـ canvas بلون واحد أو تدرّج
+     * يرسم السطور من first لـ last جوه القصّ الحالي للـ canvas بلون واحد أو تدرّج
      * (مع التدرّج شفافية color هي اللي بتتاخد)، وعلامات الآيات بلونها هي.
+     * كل سطر بيترسم لوحده، فالقصّ ينفع يبقى أوسع من السطر من غير ما يبان من اللي جنبه حاجة.
      */
-    void draw(Canvas c, int color, Shader shader, int markColor);
+    void draw(Canvas c, int first, int last, int color, Shader shader, int markColor);
 
     /** مكان الآية الشغالة وكلماتها. */
     final class Aya {
@@ -43,5 +44,7 @@ interface RecitePage {
         /** لكل كلمة سطرها وحدودها. فاضيين لو مفيش توقيت كلمات. */
         int[] line = {};
         float[] left = {}, right = {};
+        /** الكلمة آخرها ميم صغيرة (ـٌۢ) بتطلع ناحية الكلمة اللي بعدها. */
+        boolean[] meem = {};
     }
 }

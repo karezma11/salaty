@@ -89,8 +89,31 @@ public class ReciteTest {
         clock.heard(1150, 200, 1);
         assertEquals(1200, clock.at(200), D);
         // أكتر شوية: بنلحقه بالراحة
+        assertEquals(1350, clock.at(400), D);
         clock.heard(1500, 400, 1);
-        assertEquals(1430, clock.at(400), D);
+        assertEquals(1395, clock.at(400), D);
+    }
+
+    /** الصوت بيتأخر شوية في أول الآية: الفرق لازم يقفل في ثانية أو اتنين، ومن غير رجوع. */
+    @Test
+    public void clockWaitsForASoundThatStartsLate() {
+        ReciteClock clock = new ReciteClock();
+        float before = -1;
+        for (int t = 0; t <= 2000; t += 20) {
+            if (clock.due(t)) clock.heard(Math.max(0, t - 150), t, 1);
+            assertTrue(clock.at(t) >= before);
+            before = clock.at(t);
+        }
+        assertEquals(1850, clock.at(2000), 15);
+    }
+
+    /** وقفت من شاشة القفل بعد ما التطبيق اتقفل: المكان الحقيقي بيغلب الساعة. */
+    @Test
+    public void clockTakesTheRealPlaceWhenPausedInTheBackground() {
+        ReciteClock clock = new ReciteClock();
+        clock.heard(24_000, 0, 1);
+        clock.heard(27_000, 60_000, 0);
+        assertEquals(27_000, clock.at(90_000), D);
     }
 
     @Test

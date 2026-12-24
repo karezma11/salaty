@@ -31,6 +31,8 @@ final class ReciteFollow {
         this.screen = screen;
         this.sura = sura;
         this.name = name;
+        screen.stage.now.name = name;
+        screen.bare = sura == 1 || sura == 9;
     }
 
     void text(CharSequence text, int[] start, int[] end, int count) {
@@ -63,6 +65,7 @@ final class ReciteFollow {
         if (playing != ayah || l != placedOn) prepare(playing, l, time);
         if (times != null && length > 0 && !timings.fits(times, length)) {
             times = null;
+            word = -2;
             screen.stage.aya = whole(l);
         }
         now.on = true;

@@ -963,9 +963,10 @@ final class ReciteArtB {
         }
 
         private void heart(Canvas c, ReciteNow now) {
-            if (now.text.isEmpty()) return;
-            if (!now.text.equals(fitted)) fit(now.text);
-            boolean said = now.on && now.word >= 0;
+            String text = now.hide ? now.name : now.text;
+            if (text.isEmpty()) return;
+            if (!text.equals(fitted)) fit(text);
+            boolean said = now.on && now.word >= 0 && !now.hide;
             float open = said ? ReciteNow.out(now.since / 200) : 1;
             if (said) {
                 aura.setAlpha(Math.round(255 * open * now.lit));
@@ -990,7 +991,7 @@ final class ReciteArtB {
             word.setTextSize(size);
             c.save();
             c.scale(0.88f + 0.12f * open, 0.88f + 0.12f * open);
-            c.drawText(now.text, 0, drop, word);
+            c.drawText(text, 0, drop, word);
             c.restore();
         }
 

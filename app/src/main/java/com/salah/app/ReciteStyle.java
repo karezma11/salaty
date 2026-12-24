@@ -56,7 +56,7 @@ final class ReciteStyle {
     int player = NAME_BAR_BUTTONS;
     /** المشغّل جوه لوحة بحوافي مدوّرة (روضة الزمرد). */
     boolean panel;
-    /** «آية آية»: كل آية لوحدها كبيرة في النص. */
+    /** «آية آية»: كل آية لوحدها كبيرة في نص الشاشة. */
     boolean focus;
 
     private ReciteStyle(int id, String name, String note, int light) {
@@ -142,7 +142,7 @@ final class ReciteStyle {
                     .controls(0xFFE8AB3F, 0xFF1F1200, 0xFFF3DFBA, 0x24FFFFFF, NAME_BAR_BUTTONS)
                     .place(182, false, 220, 0, 26).edges(0xFF4A2B10, 0xFF0E0703, false, false),
             new ReciteStyle(4, "آية آية",
-                    "الآية اللي بتتقري كبيرة في النص. أسهل شكل للقراية والحفظ", 4)
+                    "الآية اللي بتتقري كبيرة في نص الشاشة. أسهل شكل للقراية والحفظ", 4)
                     .text(0xFFEEFAF7, 0xFFD5F3EA, 0xFF7FD6C0, 0xFFFFE08A, 0xFFFFD766, 0xFFFFD77A)
                     .controls(0xFFFFFFFF, 0xFF0A4A4D, 0xFFEEFAF7, 0x33FFFFFF, BAR_NAME_BUTTONS)
                     .place(38, true, 96, 0, 24).edges(0xFF07383F, 0xFF07383F, false, false),

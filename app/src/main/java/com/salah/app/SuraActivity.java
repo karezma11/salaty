@@ -95,6 +95,8 @@ public class SuraActivity extends BaseActivity
         ReciteStyle style = chosenStyle();
         if (style == null) showClassic();
         else showStyled(style);
+        // شكل تاني أو لفّ الموبايل: اللي كان مخفي للحفظ مايظهرش لوحده
+        if (savedInstanceState != null && savedInstanceState.getBoolean("hide")) hide(true);
 
         TextView name = screen == null ? findViewById(R.id.suraName) : screen.title;
         name.setText(sura == null ? "سورة" : "سورة " + sura.name);
@@ -208,7 +210,7 @@ public class SuraActivity extends BaseActivity
         strip.setPaddingRelative(Math.round(14 * d), 0, 0, 0);
         int ink = ContextCompat.getColor(this, R.color.sleep_ink);
         TextView say = new TextView(this);
-        say.setText("جديد: ١٢ شكل لشاشة التلاوة. دوس شوفهم");
+        say.setText("جديد: ١٢ شكل لشاشة التلاوة. دوس وشوفهم");
         say.setTextColor(ink);
         say.setTextSize(14);
         say.setMinHeight(Math.round(48 * d));
@@ -234,7 +236,10 @@ public class SuraActivity extends BaseActivity
     }
 
     private void openStyles() {
-        startActivity(new android.content.Intent(this, ReciteStyleActivity.class));
+        android.content.res.Configuration c = getResources().getConfiguration();
+        startActivity(new android.content.Intent(this, ReciteStyleActivity.class)
+                .putExtra(ReciteStyleActivity.EXTRA_FITS,
+                        ReciteStyle.fits(c.screenWidthDp, c.screenHeightDp)));
     }
 
     /** رجع من شاشة الاختيار: شكل تاني = الشاشة تتبني من جديد، ونور تاني بس = يتغيّر مكانه. */
@@ -286,12 +291,12 @@ public class SuraActivity extends BaseActivity
         }
         if (clock.due(time)) {
             int at = RecitationPlayer.positionMs();
-            if (at >= 0) {
-                clock.heard(at, time, RecitationPlayer.speed());
-                if (soundLength <= 0) soundLength = RecitationPlayer.durationMs();
-            } else {
-                clock.hold(time);
-            }
+            // وقفت من شاشة القفل والتطبيق مقفول: المكان من المشغّل، مش من ساعتنا اللي فضلت ماشية
+            int held = at < 0 ? RecitationPlayer.pausedMs() : -1;
+            if (at >= 0) clock.heard(at, time, RecitationPlayer.speed());
+            else if (held >= 0) clock.heard(held, time, 0);
+            else clock.hold(time);
+            if (soundLength <= 0 && (at >= 0 || held >= 0)) soundLength = RecitationPlayer.durationMs();
         }
         int word = follow.play(ayah, clock.at(time), soundLength, time);
         if (word >= 0) followWord(ayah, word);
@@ -437,15 +442,23 @@ public class SuraActivity extends BaseActivity
         });
     }
 
+    private void hide(boolean on) {
+        hideText = on;
+        body.setTextColor(on ? 0x00000000
+                : screen != null ? screen.style.ink : ContextCompat.getColor(this, R.color.ink));
+        if (screen != null) screen.stage.hide = on;
+    }
+
+    @Override
+    protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle out) {
+        out.putBoolean("hide", hideText);
+        super.onSaveInstanceState(out);
+    }
+
     /** وضع الحفظ: يخفي النص ويسيب الصوت. */
     private void toggleHideText() {
-        hideText = !hideText;
-        body.setTextColor(hideText ? 0x00000000
-                : screen != null ? screen.style.ink : ContextCompat.getColor(this, R.color.ink));
-        if (screen != null) {
-            screen.stage.hide = hideText;
-            screen.stage.refresh();
-        }
+        hide(!hideText);
+        if (screen != null) screen.stage.refresh();
         refreshWords();
         Toast.makeText(this, hideText
                 ? "النص مخفي — اضغط عليه لإظهاره"
@@ -611,16 +624,19 @@ public class SuraActivity extends BaseActivity
         if (layout == null) return;
         int line = layout.getLineForVertical((int) touchY - body.getTotalPaddingTop());
         int offset = layout.getOffsetForHorizontal(line, touchX - body.getTotalPaddingLeft());
-        int found = -1;
-        for (int a = 1; a < ayahStart.length; a++) {
+        int found = ayahAt(offset);
+        if (found > 0) showTafsir(found);
+    }
+
+    /** الآية اللي فيها الحرف ده. آخر كل آية هو أول اللي بعدها، وبعد آخر النص = آخر آية. */
+    private int ayahAt(int offset) {
+        int last = 0;
+        for (int a = 1; ayahEnd != null && a < ayahEnd.length; a++) {
             if (ayahEnd[a] == 0) continue;
-            if (offset >= ayahStart[a] && offset <= ayahEnd[a]) {
-                found = a;
-                break;
-            }
+            last = a;
+            if (offset < ayahEnd[a]) break;
         }
-        if (found < 1) return;
-        showTafsir(found);
+        return last;
     }
 
     private void showTafsir(int ayah) {
@@ -908,6 +924,10 @@ public class SuraActivity extends BaseActivity
         if (ayahHeight < 2 * third || sinceTouch() < 5000) return;
         int y = layout.getLineTop(line) + body.getTop() + body.getPaddingTop();
         int onScreen = y - scroll.getScrollY();
+        if (screen != null && screen.style.focus) {
+            // الآية متحطّة على الشاشة من أولها: باينة كلها = مابتتحركش، وإلا بنلفّ لما الكلمة تنزل
+            if (ayahHeight <= scroll.getHeight() * 7 / 8 || onScreen >= 0 && onScreen <= 2 * third) return;
+        }
         if (onScreen < third || onScreen > 2 * third) {
             scroll.smoothScrollTo(0, Math.max(0, y - third));
         }
@@ -988,7 +1008,10 @@ public class SuraActivity extends BaseActivity
     @Override
     protected void onResume() {
         super.onResume();
-        if (styleChanged()) return;
+        if (styleChanged()) {
+            startReading(readFrom); // الوقت في شاشة الاختيار مش قراية
+            return;
+        }
         if (invite != null && Prefs.seenRecite(this)) invite.setVisibility(View.GONE);
         resumed = true;
         loadTimings();
@@ -1055,11 +1078,7 @@ public class SuraActivity extends BaseActivity
             top = Math.max(0, top - body.getPaddingTop()
                     + (screen.style.focus ? scroll.getHeight() / 2 : 0));
         }
-        int offset = layout.getLineStart(layout.getLineForVertical(top));
-        for (int a = 1; a < ayahStart.length; a++) {
-            if (ayahEnd[a] != 0 && offset <= ayahEnd[a]) return a;
-        }
-        return 0;
+        return ayahAt(layout.getLineStart(layout.getLineForVertical(top)));
     }
 
     private void startReading(int ayah) {

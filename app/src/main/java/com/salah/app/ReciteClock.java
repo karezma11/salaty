@@ -19,10 +19,12 @@ final class ReciteClock {
 
     void heard(int position, long now, float speed) {
         float guess = at(now);
-        ms = guess < 0 || Math.abs(position - guess) > JUMP_MS ? position
-                : Math.max(guess, guess + (position - guess) * 0.3f);
+        float ahead = guess - position;
+        boolean jump = guess < 0 || Math.abs(ahead) > JUMP_MS;
+        ms = jump ? position : ahead > 0 ? guess : guess - ahead * 0.3f;
         at = asked = now;
-        this.speed = speed;
+        // سابقين الصوت (بيتأخر شوية في أول الآية): بنهدّي لحد ما يحصّلنا بدل ما نرجع لورا
+        this.speed = jump || ahead <= 0 ? speed : speed * Math.max(0.6f, 1 - ahead / ASK_MS);
     }
 
     /** المشغّل ساكت: نفضل عند آخر مكان. */

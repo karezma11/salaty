@@ -3,7 +3,9 @@ package com.salah.app;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Outline;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -31,6 +33,8 @@ import java.util.List;
  */
 public class ReciteStyleActivity extends BaseActivity {
 
+    /** الشاشة اللي ورا ينفع تعرض شكل من الجداد؟ (الموبايل بالعرض = لأ). */
+    static final String EXTRA_FITS = "fits";
     private static final int SURA = 93;
     private static final int BACK = 0xFF071F17, CARD = 0xFF0E3226, GOLD = 0xFFE2B04A,
             SOFT = 0xFFC9DDD2;
@@ -297,7 +301,12 @@ public class ReciteStyleActivity extends BaseActivity {
 
     private void save() {
         Prefs.setRecite(this, style, light);
-        Toast.makeText(this, "شاشة التلاوة بقت: " + styleName(style), Toast.LENGTH_SHORT).show();
+        Configuration c = getResources().getConfiguration();
+        boolean shows = style == ReciteStyle.CLASSIC || getIntent().getBooleanExtra(EXTRA_FITS, true)
+                && ReciteStyle.fits(c.screenWidthDp, c.screenHeightDp);
+        Toast.makeText(this, shows ? "شاشة التلاوة بقت: " + styleName(style)
+                        : "اتحفظ، وهيظهر والموبايل واقف والتطبيق مالي الشاشة",
+                shows ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
         finish();
     }
 
@@ -347,9 +356,13 @@ public class ReciteStyleActivity extends BaseActivity {
     /** الشاشة الحقيقية بحجم الموبايل كله، ومتصغّرة على قد المكان: اللي بيتشاف هو اللي هيطلع. */
     private final class Preview extends FrameLayout {
         private final int fullW, fullH;
+        private final Paint hint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         Preview() {
             super(ReciteStyleActivity.this);
+            hint.setTextAlign(Paint.Align.CENTER);
+            hint.setTextSize(Math.min(12 * getResources().getDisplayMetrics().scaledDensity, px(15)));
+            hint.setStrokeCap(Paint.Cap.ROUND);
             Configuration c = getResources().getConfiguration();
             fullW = px(c.screenWidthDp);
             fullH = ReciteStyle.fits(c.screenWidthDp, c.screenHeightDp) ? px(c.screenHeightDp)
@@ -391,6 +404,31 @@ public class ReciteStyleActivity extends BaseActivity {
                 v.setTranslationX((r - l - fullW * fit) / 2);
                 v.setTranslationY((b - t - fullH * fit) / 2);
             }
+        }
+
+        /** علامة التكبير جنب العرض مش فوقه، ولو العرض مالي المكان مالهاش لازمة. */
+        @Override
+        protected void dispatchDraw(Canvas c) {
+            super.dispatchDraw(c);
+            if (big || getChildCount() == 0) return;
+            float r = px(17), x = getChildAt(0).getTranslationX() - px(14) - r;
+            float y = getHeight() - r - px(24), a = r * 0.42f, b = r * 0.12f, k = r * 0.32f;
+            if (x < r + px(4)) return;
+            hint.setStyle(Paint.Style.FILL);
+            hint.setColor(CARD);
+            c.drawCircle(x, y, r, hint);
+            hint.setStyle(Paint.Style.STROKE);
+            hint.setStrokeWidth(px(2));
+            hint.setColor(GOLD);
+            c.drawLine(x + b, y - b, x + a, y - a, hint);
+            c.drawLine(x + a - k, y - a, x + a, y - a, hint);
+            c.drawLine(x + a, y - a, x + a, y - a + k, hint);
+            c.drawLine(x - b, y + b, x - a, y + a, hint);
+            c.drawLine(x - a + k, y + a, x - a, y + a, hint);
+            c.drawLine(x - a, y + a, x - a, y + a - k, hint);
+            hint.setStyle(Paint.Style.FILL);
+            hint.setColor(SOFT);
+            c.drawText("كبّر", x, y + r + px(17), hint);
         }
 
         /** العرض للفرجة: اللمسة كلها للتكبير. */

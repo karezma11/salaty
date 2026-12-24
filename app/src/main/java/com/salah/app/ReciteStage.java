@@ -55,6 +55,10 @@ final class ReciteStage extends View {
         this.bar = bar;
         still = Prefs.lessMotion(c);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        // شريط مؤقت النوم بيظهر ويختفي لوحده، فمكان النص بيتغيّر من غير لفّ
+        scroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (t != ot || b != ob) invalidate();
+        });
         scroll.setOnScrollChangeListener((v, x, y, ox, oy) -> {
             // من غير تلاوة المركب والشمس ماشيين مع القراية نفسها
             if (running) repaint();
@@ -74,6 +78,8 @@ final class ReciteStage extends View {
         }
         removeCallbacks(step);
         step();
+        // نور جديد مع «تقليل الحركة»: مايستناش الكلمة اللي بعدها
+        repaint();
     }
 
     void stop() {
@@ -138,6 +144,7 @@ final class ReciteStage extends View {
     }
 
     private void paint(Canvas c) {
+        now.hide = hide;
         float u = getWidth() / ReciteArt.W;
         int textTop = scroll.getTop(), textBottom = scroll.getBottom();
         int foot = player.getHeight();
@@ -164,7 +171,8 @@ final class ReciteStage extends View {
         c.clipRect(0, textTop - glow, getWidth(), textBottom + glow);
         c.translate(x, y);
         if (hide) {
-            page.draw(c, style.ink & 0xFFFFFF, null, style.mark);
+            page.draw(c, page.lineAt(textTop - y), page.lineAt(textBottom - y),
+                    style.ink & 0xFFFFFF, null, style.mark);
         } else {
             ink.draw(c, page, style, light, now, now.on ? aya : null, textTop - y, textBottom - y,
                     body.getLayout().getWidth(), u, scroll.canScrollVertically(-1),

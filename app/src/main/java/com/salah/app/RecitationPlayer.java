@@ -170,10 +170,19 @@ public final class RecitationPlayer {
         }
     }
 
+    /** مكان الصوت وهو واقف بإيد المستخدم، أو −1. */
+    static int pausedMs() {
+        try {
+            return isPaused() ? player.getCurrentPosition() : -1;
+        } catch (IllegalStateException e) {
+            return -1;
+        }
+    }
+
     /** طول ملف الآية الشغالة بالمللي ثانية، أو −1. */
     static int durationMs() {
         try {
-            return player != null && player.isPlaying() ? player.getDuration() : -1;
+            return player != null && (paused || player.isPlaying()) ? player.getDuration() : -1;
         } catch (IllegalStateException e) {
             return -1;
         }
@@ -479,6 +488,7 @@ public final class RecitationPlayer {
     public static void jumpTo(int targetAyah) {
         if (player == null || targetAyah < 1 || targetAyah > lastAyah) return;
         ayah = targetAyah;
+        playedTimes = 0; // تكرار الآية الجديدة بيتعدّ من الأول
         playCurrent();
     }
 
