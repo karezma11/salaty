@@ -135,7 +135,13 @@ final class RamadanHeader {
         double p = fasting ? Ramadan.fastProgress(imsak, maghrib, hours) : 1;
         lantern.setProgress((float) p);
         int day = preview && Ramadan.day(c) == 0 ? 12 : Ramadan.day(c);
-        sub.setText(fasting
+        Iqama iqama = afterIftar ? Iqama.now(c) : null;
+        long toIqama = iqama == null ? 0
+                : Math.max(0, (iqama.iqamaAt - System.currentTimeMillis()) / 1000L);
+        sub.setText(iqama != null
+                ? "إقامة " + PrayerTimes.NAMES[iqama.prayer] + " بعد "
+                        + Ui.arabicDigits(toIqama / 60) + ":" + two(toIqama % 60) + " تقريبًا"
+                : fasting
                 ? "اليوم " + Ui.arabicDigits(day) + " · الفانوس بيتملى نور مع اليوم "
                         + Ui.arabicDigits(Math.round(p * 100)) + "٪"
                 : afterIftar ? "تقبّل الله صيامكم" : "وقت السحور");
@@ -145,6 +151,10 @@ final class RamadanHeader {
 
     private static String two(long n) {
         return (n < 10 ? "٠" : "") + Ui.arabicDigits(n);
+    }
+
+    boolean isShown() {
+        return shown;
     }
 
     private void show(boolean on) {

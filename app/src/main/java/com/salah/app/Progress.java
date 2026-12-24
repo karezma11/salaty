@@ -38,26 +38,50 @@ public final class Progress {
         return n;
     }
 
-    /** يسجّل إن المستخدم وصل للآية دي. */
-    public static void record(Context c, int sura, int ayah) {
-        int abs = absolute(c, sura, ayah);
-        if (abs <= 0) return;
-        SharedPreferences p = sp(c);
-        int furthest = p.getInt("abs_furthest", 0);
-        String today = dayKey(0);
-        String lastDay = p.getString("abs_day", "");
-        int startOfDay = p.getInt("abs_day_start", abs);
+    /** لحد كام آية بين مكان الختمة وأول القراية لسه نعتبره كمّل من مكانه. */
+    static final int GAP = 10;
 
-        SharedPreferences.Editor e = p.edit();
-        if (!today.equals(lastDay)) {
-            e.putString("abs_day", today);
-            e.putInt("abs_day_start", abs);
-            startOfDay = abs;
+    /**
+     * مكان الختمة الجديد بعد قراية من from لـ to (أرقام متسلسلة). بيتحرّك بس لو القراية كملت
+     * من عنده: فتح الكهف يوم الجمعة أو سورة من آخر المصحف كان بينطّ بالختمة كلها لقدام.
+     */
+    static int advance(int position, int from, int to) {
+        return to > position && from <= position + 1 + GAP ? to : position;
+    }
+
+    /** الآيات اللي اتقرت في المدة دي: اللف السريع لآخر السورة مش قراية (آية كل ثانية ونص). */
+    static int counted(int from, int to, long ms) {
+        return (int) Math.max(0, Math.min(to - from, ms / 1500));
+    }
+
+    /** يسجّل إن المستخدم قرا (أو سمع وهو فاتح) من آية لآية في السورة دي في المدة دي. */
+    public static void record(Context c, int sura, int fromAyah, int toAyah, long ms) {
+        // toAyah مش محسوبة: أول آية لسه ماتقرتش (آخر السورة = عدد الآيات + ١)
+        int before = absolute(c, sura, 1) - 1;
+        int from = before + fromAyah - 1;
+        int read = counted(from, before + toAyah - 1, ms);
+        if (before < 0 || fromAyah < 1 || read <= 0) return;
+        SharedPreferences p = sp(c);
+        String today = "read_" + dayKey(0);
+        int position = p.getInt("abs_furthest", 0);
+        p.edit().putInt("abs_furthest", advance(position, from + 1, from + read))
+                .putInt(today, p.getInt(today, 0) + read)
+                .apply();
+    }
+
+    /** المستخدم بيحدد مكانه في الختمة بنفسه (رقم متسلسل). */
+    public static void setPosition(Context c, int abs) {
+        sp(c).edit().putInt("abs_furthest", Math.max(0, Math.min(TOTAL_AYAHS, abs))).apply();
+    }
+
+    /** {السورة، الآية} لرقم متسلسل، أو null لو صفر. */
+    public static int[] place(Context c, int abs) {
+        if (abs <= 0) return null;
+        for (Quran.Sura s : Quran.suras(c)) {
+            if (abs <= s.ayas) return new int[]{s.index, abs};
+            abs -= s.ayas;
         }
-        if (abs > furthest) e.putInt("abs_furthest", abs);
-        int readToday = Math.max(0, abs - startOfDay);
-        e.putInt("read_" + today, Math.max(readToday, p.getInt("read_" + today, 0)));
-        e.apply();
+        return null;
     }
 
     public static int readOn(Context c, int daysAgo) {
@@ -111,7 +135,7 @@ public final class Progress {
 
     public static void reset(Context c) {
         SharedPreferences.Editor e = sp(c).edit();
-        e.remove("abs_furthest").remove("abs_day").remove("abs_day_start");
+        e.remove("abs_furthest");
         for (int i = 0; i < 400; i++) e.remove("read_" + dayKey(i));
         e.apply();
     }

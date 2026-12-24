@@ -6,7 +6,7 @@ import android.content.SharedPreferences;
 /** إعدادات التطبيق المحفوظة على الجهاز. */
 public final class Prefs {
 
-    private static final String FILE = "salah_prefs";
+    static final String FILE = "salah_prefs";
 
     private Prefs() {
     }
@@ -200,13 +200,46 @@ public final class Prefs {
         sp(c).edit().putInt("offset_" + prayer, minutes).apply();
     }
 
-    /** دقائق الإقامة بعد الأذان، و0 يعني مقفول. */
-    public static int iqamaMinutes(Context c) {
-        return sp(c).getInt("iqama", 0);
+    /** الإقامة بعد الأذان بكام دقيقة، تقريبي وبيتغيّر لكل صلاة حسب مسجد المستخدم. */
+    private static final int[] IQAMA_DEFAULT = {20, 0, 15, 15, 7, 15};
+
+    /** دقائق الإقامة لصلاة معيّنة، و0 يعني من غير عدّ. */
+    public static int iqamaMinutes(Context c, int prayer) {
+        if (prayer < 0 || prayer >= IQAMA_DEFAULT.length || prayer == PrayerTimes.SUNRISE) return 0;
+        // "iqama" = القيمة الواحدة القديمة (قبل 3.25)، بتفضل لحد ما يغيّر الصلاة دي
+        int old = sp(c).getInt("iqama", 0);
+        return sp(c).getInt("iqama_" + prayer, old > 0 ? old : IQAMA_DEFAULT[prayer]);
     }
 
-    public static void setIqamaMinutes(Context c, int minutes) {
-        sp(c).edit().putInt("iqama", minutes).apply();
+    public static void setIqamaMinutes(Context c, int prayer, int minutes) {
+        sp(c).edit().putInt("iqama_" + prayer, minutes).apply();
+    }
+
+    /** العدّ للإقامة في الرئيسية والإشعار والويدجت. */
+    static boolean iqamaCount(Context c) {
+        return sp(c).getBoolean("iqama_count", true);
+    }
+
+    static void setIqamaCount(Context c, boolean on) {
+        sp(c).edit().putBoolean("iqama_count", on).apply();
+    }
+
+    /** إشعار «قربت الإقامة»: اللي كان مفعّله زمان بيفضل، والباقي مقفول من الأول. */
+    static boolean iqamaNotify(Context c) {
+        return sp(c).getBoolean("iqama_notify", sp(c).getInt("iqama", 0) > 0);
+    }
+
+    static void setIqamaNotify(Context c, boolean on) {
+        sp(c).edit().putBoolean("iqama_notify", on).apply();
+    }
+
+    /** شاشة الأذان على القفل (الشكل «ب» المحراب). */
+    static boolean adhanScreen(Context c) {
+        return sp(c).getBoolean("adhan_screen", true);
+    }
+
+    static void setAdhanScreen(Context c, boolean on) {
+        sp(c).edit().putBoolean("adhan_screen", on).apply();
     }
 
     /** إشعار دائم بمواقيت اليوم. */
@@ -242,8 +275,27 @@ public final class Prefs {
         return sp(c).getInt("hijri_offset", 0);
     }
 
+    /** التعديل اليدوي بيمسح أوائل الشهور اللي اتثبّتت من «ليلة الرؤية». */
     public static void setHijriOffset(Context c, int days) {
-        sp(c).edit().putInt("hijri_offset", days).apply();
+        sp(c).edit().putInt("hijri_offset", days).remove("hijri_starts").apply();
+    }
+
+    /** أوائل الشهور المتأكدة من الإعلان الرسمي (Hijri.parseStarts). */
+    static String hijriStarts(Context c) {
+        return sp(c).getString("hijri_starts", "");
+    }
+
+    static void setHijriStarts(Context c, String starts) {
+        sp(c).edit().putString("hijri_starts", starts).apply();
+    }
+
+    /** يسأل ليلة ٢٩ شعبان ورمضان وذو القعدة الإعلان قال إيه. */
+    static boolean ruyaAsk(Context c) {
+        return sp(c).getBoolean("ruya_ask", true);
+    }
+
+    static void setRuyaAsk(Context c, boolean on) {
+        sp(c).edit().putBoolean("ruya_ask", on).apply();
     }
 
     public static boolean fastingReminder(Context c) {
@@ -268,8 +320,42 @@ public final class Prefs {
         return sp(c).getFloat("font_scale", 1.0f);
     }
 
+    /** المستخدم اختار حجم من جوه التطبيق؟ وإلا بنمشي على حجم خط الموبايل. */
+    public static boolean fontScaleChosen(Context c) {
+        return sp(c).contains("font_scale");
+    }
+
+    /** scale = 0 يعني زي حجم خط الموبايل. */
     public static void setFontScale(Context c, float scale) {
-        sp(c).edit().putFloat("font_scale", scale).apply();
+        if (scale <= 0) sp(c).edit().remove("font_scale").apply();
+        else sp(c).edit().putFloat("font_scale", scale).apply();
+    }
+
+    /** السما الحيّة ورا رأس الرئيسية. */
+    static boolean liveSky(Context c) {
+        return sp(c).getBoolean("live_sky", true);
+    }
+
+    static void setLiveSky(Context c, boolean on) {
+        sp(c).edit().putBoolean("live_sky", on).apply();
+    }
+
+    /** من غير حركة مستمرة (نجوم بتلمع، قنديل بيتمرجح). */
+    static boolean lessMotion(Context c) {
+        return sp(c).getBoolean("less_motion", false);
+    }
+
+    static void setLessMotion(Context c, boolean on) {
+        sp(c).edit().putBoolean("less_motion", on).apply();
+    }
+
+    /** الكلمة بتنوّر مع القارئ (للقراء اللي ليهم توقيتات). */
+    static boolean wordLight(Context c) {
+        return sp(c).getBoolean("word_light", true);
+    }
+
+    static void setWordLight(Context c, boolean on) {
+        sp(c).edit().putBoolean("word_light", on).apply();
     }
 
     public static boolean adhkarReminder(Context c) {

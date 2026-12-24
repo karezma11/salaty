@@ -11,7 +11,8 @@ import android.content.Intent;
 public class ExtraReceiver extends BroadcastReceiver {
 
     static final String EXTRA_KIND = "kind";
-    static final int SUHOOR = 1, IFTAR = 2, KAHF = 3, QIYAM = 4, STOP_SUHOOR = 5;
+    static final int SUHOOR = 1, IFTAR = 2, KAHF = 3, QIYAM = 4, STOP_SUHOOR = 5,
+            RUYA = 6, RUYA_ANSWER = 7;
 
     static final int ID_SUHOOR = 90, ID_IFTAR = 91, ID_KAHF = 92, ID_QIYAM = 93;
 
@@ -21,6 +22,13 @@ public class ExtraReceiver extends BroadcastReceiver {
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         if (kind == STOP_SUHOOR) {
             if (nm != null) nm.cancel(ID_SUHOOR);
+            return;
+        }
+        if (kind == RUYA_ANSWER) {
+            Ruya.answer(c, intent.getIntExtra(Ruya.EXTRA_MONTH, 0),
+                    intent.getLongExtra(Ruya.EXTRA_START, 0));
+            android.widget.Toast.makeText(c, "اتظبط التقويم على الإعلان",
+                    android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         try {
@@ -40,11 +48,16 @@ public class ExtraReceiver extends BroadcastReceiver {
                             "بدأ الثلث الأخير من الليل",
                             "«ينزل ربنا تبارك وتعالى كل ليلة إلى السماء الدنيا حين يبقى ثلث الليل الآخر»");
                     break;
+                case RUYA:
+                    Ruya.notifyQuestion(c);
+                    break;
                 default:
                     break;
             }
         } finally {
             Scheduler.scheduleExtras(c);
+            Scheduler.scheduleRuya(c);
+            AdhanGuard.check(c);
         }
     }
 
@@ -61,7 +74,7 @@ public class ExtraReceiver extends BroadcastReceiver {
         PendingIntent stop = PendingIntent.getBroadcast(c, 95,
                 new Intent(c, ExtraReceiver.class).putExtra(EXTRA_KIND, STOP_SUHOOR),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(c, Notifications.CH_SUHOOR)
+        Notification.Builder b = new Notification.Builder(c, Notifications.CH_SUHOOR)
                 .setSmallIcon(Notifications.smallIcon(c))
                 .setColor(Notifications.accent(c))
                 .setContentTitle("السحور · باقي " + left + " على الإمساك")
@@ -72,10 +85,16 @@ public class ExtraReceiver extends BroadcastReceiver {
                 .setContentIntent(Notifications.openApp(c))
                 .setDeleteIntent(stop)
                 .setAutoCancel(true)
-                .addAction(new Notification.Action.Builder(null, "إيقاف", stop).build())
-                .build();
+                .addAction(new Notification.Action.Builder(null, "إيقاف", stop).build());
+        // نفس شاشة منبّه الفجر، لو الموبايل مقفول والنظام سامح
+        PendingIntent screen = WakeAlarm.suhoorScreen(c);
+        if (screen != null) {
+            b.setContentIntent(screen);
+            if (AdhanGuard.fullScreenAllowed(c)) b.setFullScreenIntent(screen, true);
+        }
+        Notification n = b.build();
         // يفضل يرن لحد ما المستخدم يوقفه، زي المنبّه
-        n.flags |= Notification.FLAG_INSISTENT;
+        if (!WakeService.isOn()) n.flags |= Notification.FLAG_INSISTENT;
         nm.notify(ID_SUHOOR, n);
     }
 

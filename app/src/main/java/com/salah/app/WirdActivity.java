@@ -61,6 +61,12 @@ public class WirdActivity extends BaseActivity {
         row("تقدّم الختمة", Ui.arabicDigits(percent) + "٪ · "
                 + Ui.arabicDigits(furthest) + " من " + Ui.arabicDigits(Progress.TOTAL_AYAHS) + " آية", null);
 
+        // قبل 3.25 فتح سورة من آخر المصحف كان بينطّ بالختمة، فالمستخدم يقدر يظبط مكانه بنفسه
+        int[] at = Progress.place(this, furthest);
+        row("مكاني في الختمة", at == null ? "أول المصحف — اضغط لو واقف في مكان تاني"
+                : "سورة " + Quran.suras(this).get(at[0] - 1).name + " · آية "
+                + Ui.arabicDigits(at[1]) + " — اضغط للتعديل", v -> pickPlace());
+
         int left = Progress.daysLeft(this);
         if (left > 0) {
             row("باقي على الختمة", Ui.arabicDigits(left) + " يوم بالمعدل ده", null);
@@ -84,6 +90,45 @@ public class WirdActivity extends BaseActivity {
                 })
                 .setNegativeButton("إلغاء", null)
                 .show());
+    }
+
+    /** السورة وبعدين رقم الآية. */
+    private void pickPlace() {
+        java.util.List<Quran.Sura> all = Quran.suras(this);
+        String[] names = new String[all.size()];
+        for (int i = 0; i < names.length; i++) {
+            names[i] = Ui.arabicDigits(i + 1) + ". " + all.get(i).name;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("واقف في أنهي سورة؟")
+                .setItems(names, (d, w) -> pickPlaceAyah(all.get(w)))
+                .show();
+    }
+
+    private void pickPlaceAyah(Quran.Sura sura) {
+        final android.widget.EditText input = new android.widget.EditText(this);
+        input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        input.setHint("آخر آية قريتها (١ - " + Ui.arabicDigits(sura.ayas) + ")");
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(input);
+        new AlertDialog.Builder(this)
+                .setTitle("سورة " + sura.name)
+                .setView(box)
+                .setPositiveButton("تمام", (d, w) -> {
+                    try {
+                        int n = Integer.parseInt(input.getText().toString().trim());
+                        if (n < 1 || n > sura.ayas) throw new NumberFormatException();
+                        Progress.setPosition(this, Progress.absolute(this, sura.index, n));
+                        render();
+                    } catch (NumberFormatException e) {
+                        android.widget.Toast.makeText(this, "رقم الآية مش صحيح",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void pickTarget() {

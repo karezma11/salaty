@@ -56,6 +56,9 @@ public class SettingsActivity extends BaseActivity {
             Prefs.setAdhanFlip(this, !Prefs.adhanFlip(this));
             render();
         });
+        row("شاشة الأذان على القفل", screenLabel(), v -> toggleAdhanScreen());
+        row("منبّه الفجر", WakeAlarm.label(this),
+                v -> startActivity(new Intent(this, WakeSettingsActivity.class)));
         row("تجربة الأذان", "اضغط للسماع · بيكمّل والشاشة مقفولة", v -> preview());
         // الأذان مابيشتغلش على موبايلات كتير لأن النظام بيوقّف التطبيق في الخلفية
         row("جرّب الأذان والشاشة مقفولة", "بعد دقيقة، بنفس طريق الأذان الحقيقي", v -> {
@@ -74,9 +77,23 @@ public class SettingsActivity extends BaseActivity {
             row("التشغيل التلقائي", "من إعدادات " + AdhanCheck.makerName()
                     + ": اسمح لصلاتي تشتغل لوحدها", v -> AdhanCheck.openAutostart(this));
         }
+        row("حارس الأذان", guardLabel(),
+                v -> startActivity(new Intent(this, GuardActivity.class)));
         row("فحص الأذان", "لو الأذان مابيشتغلش: اعرف السبب", v -> showAdhanReport());
         row("تنبيه قبل الأذان", preLabel(), v -> pickPre());
-        row("وقت الإقامة", iqamaLabel(), v -> pickIqama());
+        row("العدّ للإقامة", Prefs.iqamaCount(this)
+                ? "بعد الأذان: في الرئيسية والإشعار والويدجت" : "متوقف", v -> {
+            Prefs.setIqamaCount(this, !Prefs.iqamaCount(this));
+            Scheduler.scheduleAll(this);
+            render();
+        });
+        row("وقت الإقامة في مسجدك", iqamaLabel(), v -> pickIqama());
+        row("تنبيه «قربت الإقامة»", Prefs.iqamaNotify(this)
+                ? "مفعّل · قبلها بـ" + Ui.arabicDigits(Iqama.LEAD_MINUTES) + " دقايق" : "متوقف", v -> {
+            Prefs.setIqamaNotify(this, !Prefs.iqamaNotify(this));
+            Scheduler.scheduleIqama(this);
+            render();
+        });
         row("تعديل المواقيت يدويًا", offsetsLabel(), v -> pickPrayerForOffset());
         row("كتم الموبايل وقت الصلاة", silenceLabel(), v -> toggleSilence());
         row("شوف وضع رمضان دلوقتي", RamadanHeader.preview ? "شغّال — اضغط للإيقاف"
@@ -104,6 +121,12 @@ public class SettingsActivity extends BaseActivity {
         });
         row("تذكير الصلاة على النبي", salawatLabel(), v -> pickSalawat());
         row("تعديل التقويم الهجري", hijriLabel(), v -> pickHijri());
+        row("سؤال «ليلة الرؤية»", Prefs.ruyaAsk(this)
+                ? "ليلة ٢٩ شعبان ورمضان وذو القعدة" : "متوقف", v -> {
+            Prefs.setRuyaAsk(this, !Prefs.ruyaAsk(this));
+            Scheduler.scheduleRuya(this);
+            render();
+        });
         row("تنبيه الصيام المستحب", Prefs.fastingReminder(this) ? "مفعّل" : "متوقف", v -> {
             Prefs.setFastingReminder(this, !Prefs.fastingReminder(this));
             Scheduler.scheduleAll(this);
@@ -120,6 +143,15 @@ public class SettingsActivity extends BaseActivity {
             render();
         });
         row("المظهر", themeLabel(), v -> pickTheme());
+        row("السما الحيّة في الرئيسية", Prefs.liveSky(this)
+                ? "الشمس والقمر في مكانهم دلوقتي" : "متوقفة — لون أخضر ثابت", v -> {
+            Prefs.setLiveSky(this, !Prefs.liveSky(this));
+            render();
+        });
+        row("تقليل الحركة", Prefs.lessMotion(this) ? "مفعّل" : "متوقف", v -> {
+            Prefs.setLessMotion(this, !Prefs.lessMotion(this));
+            render();
+        });
         row("إشعار دائم بالمواقيت", Prefs.persistentTimes(this) ? "مفعّل" : "متوقف", v -> {
             Prefs.setPersistentTimes(this, !Prefs.persistentTimes(this));
             Notifications.updateTimes(this);
@@ -143,6 +175,8 @@ public class SettingsActivity extends BaseActivity {
         row("استرجاع نسخة", "اختر ملف نسخة احتياطية", v -> pickRestore());
         row("مجلد التلاوة", Recitation.path(this), null);
         row("نص المصحف", "مصحف تنزيل (tanzil.net) — نسخة حرفية", null);
+        row("توقيت الكلمات", "quran-align — Collin Fair، رخصة CC BY 4.0 (اتضغط واتعدّل عن الأصل)",
+                null);
         row("كتاب التفسير", Tafsir.current(this).name, v -> new AlertDialog.Builder(this)
                 .setTitle("اختر التفسير")
                 .setItems(Tafsir.names(), (d, w) -> {
@@ -253,8 +287,43 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private String iqamaLabel() {
-        int m = Prefs.iqamaMinutes(this);
-        return m <= 0 ? "متوقف" : "بعد الأذان بـ " + Ui.arabicDigits(m) + " دقيقة";
+        StringBuilder b = new StringBuilder();
+        for (int p : PrayerLog.FARD) {
+            int m = Prefs.iqamaMinutes(this, p);
+            if (b.length() > 0) b.append("، ");
+            b.append(PrayerTimes.NAMES[p]).append(' ').append(m <= 0 ? "—" : Ui.arabicDigits(m));
+        }
+        return b + " (بالدقيقة، تقريبًا)";
+    }
+
+    private String screenLabel() {
+        if (!Prefs.adhanScreen(this)) return "متوقفة";
+        return AdhanGuard.fullScreenAllowed(this) ? "المحراب بينوّر والأذان شغّال"
+                : "محتاجة سماح من النظام — اضغط";
+    }
+
+    private void toggleAdhanScreen() {
+        if (Prefs.adhanScreen(this) && !AdhanGuard.fullScreenAllowed(this)) {
+            AdhanGuard.fix(this, AdhanGuard.FIX_FULL_SCREEN);
+            return;
+        }
+        Prefs.setAdhanScreen(this, !Prefs.adhanScreen(this));
+        render();
+    }
+
+    private String guardLabel() {
+        java.util.List<GuardLog.Entry> last = AdhanGuard.history(this);
+        int bad = 0, known = 0;
+        for (GuardLog.Entry e : last) {
+            int s = AdhanGuard.status(this, e);
+            if (s != GuardLog.UNKNOWN) known++;
+            if (s == GuardLog.MISSED || s == GuardLog.BROKEN) bad++;
+        }
+        if (known == 0) return "بيراقب إن كل أذان طلع في وقته";
+        if (known == 1) return bad == 0 ? "آخر أذان طلع ✓" : "آخر أذان ماطلعش — اضغط للسبب";
+        return bad == 0 ? "آخر " + Ui.arabicDigits(known) + " أذانات تمام ✓"
+                : Ui.arabicDigits(bad) + " من آخر " + Ui.arabicDigits(known)
+                        + " ماطلعوش — اضغط للسبب";
     }
 
     private String themeLabel() {
@@ -302,17 +371,33 @@ public class SettingsActivity extends BaseActivity {
                 .show();
     }
 
+    /** الصلاة الأول وبعدين الدقايق: كل مسجد وليه وقته. */
     private void pickIqama() {
-        final int[] choices = {0, 5, 10, 15, 20, 25, 30};
+        String[] labels = new String[PrayerLog.FARD.length];
+        for (int i = 0; i < labels.length; i++) {
+            int m = Prefs.iqamaMinutes(this, PrayerLog.FARD[i]);
+            labels[i] = PrayerTimes.NAMES[PrayerLog.FARD[i]] + "  ·  "
+                    + (m <= 0 ? "من غير عدّ" : "بعد " + Ui.arabicDigits(m) + " دقيقة");
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("الإقامة بعد الأذان بكام دقيقة؟")
+                .setItems(labels, (d, which) -> pickIqamaFor(PrayerLog.FARD[which]))
+                .show();
+    }
+
+    private void pickIqamaFor(int prayer) {
+        final int[] choices = {0, 5, 7, 10, 12, 15, 20, 25, 30, 40};
         String[] labels = new String[choices.length];
         for (int i = 0; i < choices.length; i++) {
-            labels[i] = choices[i] == 0 ? "متوقف"
+            labels[i] = choices[i] == 0 ? "من غير عدّ"
                     : "بعد الأذان بـ " + Ui.arabicDigits(choices[i]) + " دقيقة";
         }
         new AlertDialog.Builder(this)
-                .setTitle("وقت الإقامة")
+                .setTitle("إقامة " + PrayerTimes.NAMES[prayer])
                 .setItems(labels, (d, which) -> {
-                    Prefs.setIqamaMinutes(this, choices[which]);
+                    Prefs.setIqamaMinutes(this, prayer, choices[which]);
+                    Scheduler.scheduleIqama(this);
+                    Notifications.updateTimes(this);
                     render();
                 })
                 .show();
@@ -370,12 +455,15 @@ public class SettingsActivity extends BaseActivity {
                 .setTitle("تعديل التقويم الهجري")
                 .setItems(labels, (d, w) -> {
                     Prefs.setHijriOffset(this, choices[w]);
+                    // السحور والصيام وليلة الرؤية مبنيين على التاريخ
+                    Scheduler.scheduleAll(this);
                     render();
                 })
                 .show();
     }
 
     private String fontLabel() {
+        if (!Prefs.fontScaleChosen(this)) return "زي حجم خط الموبايل";
         float f = Prefs.fontScale(this);
         if (f <= 1.0f) return "عادي";
         if (f <= 1.15f) return "كبير";
@@ -384,8 +472,8 @@ public class SettingsActivity extends BaseActivity {
     }
 
     private void pickFont() {
-        final float[] choices = {1.0f, 1.15f, 1.3f, 1.45f};
-        String[] labels = {"عادي", "كبير", "أكبر", "الأكبر"};
+        final float[] choices = {0f, 1.0f, 1.15f, 1.3f, 1.45f};
+        String[] labels = {"زي حجم خط الموبايل", "عادي", "كبير", "أكبر", "الأكبر"};
         new AlertDialog.Builder(this)
                 .setTitle("حجم خط التطبيق")
                 .setItems(labels, (d, w) -> {

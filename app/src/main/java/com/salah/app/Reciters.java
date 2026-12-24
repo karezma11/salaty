@@ -54,7 +54,8 @@ public final class Reciters {
     public static String[] names() {
         String[] n = new String[ALL.length];
         for (int i = 0; i < ALL.length; i++) {
-            n[i] = ALL[i].name + "  ·  " + ALL[i].quality;
+            n[i] = ALL[i].name + "  ·  " + ALL[i].quality
+                    + (WordTimings.has(ALL[i].id) ? "  ·  الكلمة بتنوّر" : "");
         }
         return n;
     }

@@ -12,7 +12,13 @@ import java.util.TimeZone;
 /** حساب مواقيت اليوم وجدولة تنبيه الأذان وتذكير الصلاة على النبي. */
 public final class Scheduler {
 
-    private static final int REQ_ADHAN = 1;
+    /** قبل 3.25: منبّه واحد للصلاة الجاية بس. بنلغيه بعد التحديث. */
+    private static final int REQ_ADHAN_OLD = 1;
+    /**
+     * منبّه لكل صلاة لوحدها: ١٠٠ + (رقم اليوم ٪ ٣) × ١٠ + رقم الصلاة. رقم اليوم ثابت، فمنبّه
+     * الصلاة بيفضل في مكانه مع كل جدولة ومابيتشالش بالغلط وهو في السكة.
+     */
+    private static final int REQ_ADHAN = 100;
     private static final int REQ_SALAWAT = 2;
     private static final int REQ_SHOW = 3;
     private static final int REQ_IQAMA = 4;
@@ -25,6 +31,8 @@ public final class Scheduler {
     private static final int REQ_IFTAR = 12;
     private static final int REQ_KAHF = 13;
     private static final int REQ_QIYAM = 14;
+    private static final int REQ_RUYA = 15;
+    private static final int REQ_IQAMA_SOON = 16;
 
     private Scheduler() {
     }
@@ -59,7 +67,8 @@ public final class Scheduler {
 
     /** الصلاة الجاية: {رقم الصلاة، وقتها بالمللي ثانية}. الشروق مش محسوب. */
     public static long[] nextPrayer(Context c) {
-        long now = System.currentTimeMillis() + 30000L;
+        // ثانية زيادة عشان لو تنبيه الأذان وصل بدري بأجزاء من الثانية مانعدّش لنفس الصلاة
+        long now = System.currentTimeMillis() + 1000L;
         for (int day = 0; day <= 1; day++) {
             double[] t = timesFor(c, day);
             for (int i = 0; i < 6; i++) {
@@ -82,27 +91,51 @@ public final class Scheduler {
     }
 
     /**
-     * يجدول تنبيه الصلاة الجاية. بيتجدول حتى لو أذانها مقفول، عشان الإشعار الدائم والويدجت
-     * يتحدّثوا وقتها؛ «منبّه» النظام (بأيقونته) للصلاة اللي ليها أذان بس.
+     * يجدول تنبيه كل صلاة جاية في يومين، كل واحدة بمنبّه لوحدها. قبل 3.25 كان بيجدول الجاية بس،
+     * فلو أذان واحد ماوصلش كل اللي بعده كان بيضيع لحد ما التطبيق يتفتح.
+     * بيتجدول حتى لو أذانها مقفول، عشان الإشعار الدائم والويدجت يتحدّثوا وقتها؛ «منبّه» النظام
+     * (بأيقونته) للصلاة اللي ليها أذان بس.
      */
     public static void scheduleAdhan(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;
-        long[] next = nextPrayer(c);
-        Intent i = new Intent(c, AdhanReceiver.class).putExtra("prayer", (int) next[0]);
-        PendingIntent pi = PendingIntent.getBroadcast(c, REQ_ADHAN, i, flags());
-        am.cancel(pi);
-        if (canExact(c)) {
-            if (Prefs.adhanMode(c, (int) next[0]) == Prefs.MODE_ADHAN) {
-                PendingIntent show = PendingIntent.getActivity(c, REQ_SHOW,
-                        new Intent(c, MainActivity.class), flags());
-                am.setAlarmClock(new AlarmManager.AlarmClockInfo(next[1], show), pi);
-            } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next[1], pi);
+        am.cancel(PendingIntent.getBroadcast(c, REQ_ADHAN_OLD,
+                new Intent(c, AdhanReceiver.class), flags()));
+        boolean exact = canExact(c);
+        PendingIntent show = PendingIntent.getActivity(c, REQ_SHOW,
+                new Intent(c, MainActivity.class), flags());
+        long now = System.currentTimeMillis();
+        java.util.List<GuardLog.Entry> expected = new java.util.ArrayList<>();
+        long today = Hijri.jd(Calendar.getInstance());
+        for (int day = -1; day <= 1; day++) {
+            double[] t = timesFor(c, day);
+            int slot = REQ_ADHAN + (int) ((today + day) % 3) * 10;
+            for (int prayer : PrayerLog.FARD) {
+                // عشاء بعد نص الليل (صيف أوروبا) بتاعة اليوم اللي قبله
+                boolean after = prayer == PrayerTimes.ISHA && t[prayer] < t[PrayerTimes.MAGHRIB];
+                long at = toMillis(after ? day + 1 : day, t[prayer]);
+                // وقته جه ولسه في الطريق (التطبيق اتفتح في نفس اللحظة أو النظام أخّره): سيبه يوصل
+                if (at <= now && now - at < AdhanReceiver.TOO_LATE
+                        && AdhanGuard.waiting(c, prayer, at)) continue;
+                PendingIntent pi = PendingIntent.getBroadcast(c, slot + prayer,
+                        new Intent(c, AdhanReceiver.class).putExtra("prayer", prayer)
+                                .putExtra(AdhanReceiver.EXTRA_DUE, at), flags());
+                am.cancel(pi);
+                if (at <= now) continue;
+                int mode = Prefs.adhanMode(c, prayer);
+                if (mode != Prefs.MODE_OFF) {
+                    expected.add(new GuardLog.Entry(at, prayer, mode, 0, GuardLog.WAITING));
+                }
+                if (!exact) {
+                    am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                } else if (mode == Prefs.MODE_ADHAN) {
+                    am.setAlarmClock(new AlarmManager.AlarmClockInfo(at, show), pi);
+                } else {
+                    am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+                }
             }
-        } else {
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next[1], pi);
         }
+        AdhanGuard.expect(c, expected);
     }
 
     /** يجدول التذكير الجاي بالصلاة على النبي، أو يلغيه لو مقفول. */
@@ -118,17 +151,51 @@ public final class Scheduler {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
     }
 
-    /** يجدول تذكير الإقامة بعد صلاة معينة. */
-    public static void scheduleIqama(Context c, int prayer) {
+    /** أقرب إقامة: «قربت الإقامة» (لو مفعّل)، وتحديث الإشعار والويدجت لما العدّ يخلص. */
+    public static void scheduleIqama(Context c) {
         AlarmManager am = c.getSystemService(AlarmManager.class);
         if (am == null) return;
-        Intent i = new Intent(c, IqamaReceiver.class).putExtra("prayer", prayer);
-        PendingIntent pi = PendingIntent.getBroadcast(c, REQ_IQAMA, i, flags());
-        am.cancel(pi);
-        int minutes = Prefs.iqamaMinutes(c);
-        if (minutes <= 0) return;
-        long at = System.currentTimeMillis() + minutes * 60000L;
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        Iqama q = Iqama.upcoming(c);
+        int prayer = q == null ? PrayerTimes.FAJR : q.prayer;
+        PendingIntent end = PendingIntent.getBroadcast(c, REQ_IQAMA,
+                new Intent(c, IqamaReceiver.class).putExtra("prayer", prayer), flags());
+        PendingIntent soon = PendingIntent.getBroadcast(c, REQ_IQAMA_SOON,
+                new Intent(c, IqamaReceiver.class).putExtra("prayer", prayer)
+                        .putExtra(IqamaReceiver.EXTRA_SOON, true), flags());
+        am.cancel(end);
+        am.cancel(soon);
+        if (q == null) return;
+        if (Prefs.iqamaCount(c) || Prefs.iqamaNotify(c)) wake(c, am, q.iqamaAt, end);
+        if (Prefs.iqamaNotify(c) && q.soonAt() > System.currentTimeMillis()) {
+            wake(c, am, q.soonAt(), soon);
+        }
+    }
+
+    /** تنبيه في وقته بالظبط لو مسموح، وإلا أقرب وقت يسمح بيه النظام. */
+    private static void wake(Context c, AlarmManager am, long at, PendingIntent pi) {
+        if (canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
+    }
+
+    /** سؤال «ليلة الرؤية»: بعد المغرب بتلت ساعة، ولو لسه ماجاوبش بعد العشا بنص ساعة. */
+    static void scheduleRuya(Context c) {
+        AlarmManager am = c.getSystemService(AlarmManager.class);
+        if (am == null) return;
+        long now = System.currentTimeMillis(), at = 0;
+        if (Prefs.ruyaAsk(c)) {
+            Hijri.Cal cal = Hijri.cal(c);
+            long today = Hijri.jd(Calendar.getInstance());
+            // يومين كفاية: بيتعاد مع كل أذان
+            for (int day = 0; day <= 2 && at == 0; day++) {
+                Ruya.State s = Ruya.state(cal, today + day, true);
+                if (s.kind == Ruya.NONE || s.answer != 0) continue;
+                double[] t = timesFor(c, day);
+                long first = toMillis(day, t[PrayerTimes.MAGHRIB]) + 20 * 60000L;
+                long second = toMillis(day, t[PrayerTimes.ISHA]) + 30 * 60000L;
+                at = first > now ? first : second > now ? second : 0;
+            }
+        }
+        extra(c, am, REQ_RUYA, ExtraReceiver.RUYA, at, false);
     }
 
     /** تذكير الصيام المستحب، الساعة ٨ مساءً كل يوم. */
@@ -321,6 +388,9 @@ public final class Scheduler {
     public static void scheduleAll(Context c) {
         scheduleExtras(c);
         scheduleAdhan(c);
+        scheduleIqama(c);
+        scheduleRuya(c);
+        WakeAlarm.schedule(c);
         scheduleSalawat(c);
         scheduleFasting(c);
         scheduleAdhkar(c);

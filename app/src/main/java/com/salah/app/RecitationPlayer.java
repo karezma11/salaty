@@ -155,6 +155,25 @@ public final class RecitationPlayer {
         }
     }
 
+    /** مكاننا في ملف الآية بالمللي ثانية، أو −1 لو مش شغّالة. */
+    static int positionMs() {
+        try {
+            // السؤال قبل ما الملف يجهز بيطلّع خطأ بيوقّف التلاوة، فـ isPlaying الأول
+            return player != null && player.isPlaying() ? player.getCurrentPosition() : -1;
+        } catch (IllegalStateException e) {
+            return -1;
+        }
+    }
+
+    /** طول ملف الآية الشغالة بالمللي ثانية، أو −1. */
+    static int durationMs() {
+        try {
+            return player != null && player.isPlaying() ? player.getDuration() : -1;
+        } catch (IllegalStateException e) {
+            return -1;
+        }
+    }
+
     /** تربط الشاشة بالتشغيل الجاري من غير ما تبدأ من الأول. */
     public static void attach(Listener l) {
         listener = l;

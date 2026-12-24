@@ -98,7 +98,7 @@ public final class PrayerTimes {
     }
 
     /** يرجع {الميل، معادلة الزمن} */
-    private static double[] sunPosition(double jd) {
+    static double[] sunPosition(double jd) {
         double d = jd - 2451545.0;
         double g = fixAngle(357.529 + 0.98560028 * d);
         double q = fixAngle(280.459 + 0.98564736 * d);

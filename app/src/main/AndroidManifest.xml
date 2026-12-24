@@ -19,6 +19,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- نافذة «السماح بالشغل في الخلفية»: من غيرها الأذان بيتوقف على موبايلات كتير -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- شاشة الأذان ومنبّه الفجر والسحور فوق القفل -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <application
         android:name=".App"
@@ -73,7 +75,8 @@
 
         <activity
             android:name=".TasbihActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:screenOrientation="portrait" />
 
         <activity
             android:name=".SettingsActivity"
@@ -89,6 +92,39 @@
 
         <activity
             android:name=".BookmarksActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".AdhanActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="" />
+
+        <activity
+            android:name=".WakeActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:taskAffinity="" />
+
+        <activity
+            android:name=".WakeSettingsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".GuardActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".AdhkarSessionActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
+            android:name=".FastingActivity"
             android:exported="false" />
 
         <activity
@@ -156,6 +192,15 @@
             android:name=".AdhanService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <service
+            android:name=".WakeService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".WakeReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".AdhanReceiver"

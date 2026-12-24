@@ -212,6 +212,9 @@ final class AdhanCheck {
             line(sb, "صوت المنبّه", vol == 0 ? "صفر ✗ الأذان بيطلع على صوت المنبّه"
                     : Ui.arabicDigits(vol) + " من " + Ui.arabicDigits(max));
         }
+        if (Prefs.adhanScreen(c)) {
+            line(sb, "شاشة الأذان على القفل", AdhanGuard.fullScreenAllowed(c) ? "مسموحة" : "ممنوعة ✗");
+        }
         line(sb, "كتم وقت الصلاة", Prefs.silencePrayer(c) ? "مفعّل" : "متوقف");
         try {
             long[] next = Scheduler.nextPrayer(c);

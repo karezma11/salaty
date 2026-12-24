@@ -119,9 +119,12 @@ public class AdhanService extends Service {
     /** الصلاة اللي أذانها شغال، واليوم بتاعها (لزرار «صلّيت»). */
     private int prayer = PrayerTimes.FAJR;
     private String day;
+    /** وقت الأذان الأصلي (لحارس الأذان)، أو 0 في التجربة. */
+    private long due;
     /** تجربة من الإعدادات، مش صلاة بجد. */
     private boolean test;
     private static AdhanService running;
+    private static boolean ended;
 
     /** بعد «صلّيت» من أي إشعار: إشعار الأذان (لو شغال) يشيل الزراير ويقول إنها اتسجّلت. */
     static void refreshIfRunning() {
@@ -130,6 +133,17 @@ public class AdhanService extends Service {
         android.app.NotificationManager nm =
                 s.getSystemService(android.app.NotificationManager.class);
         if (nm != null) nm.notify(NOTIF_ID, s.buildNotification(s.prayer));
+    }
+
+    /** الأذان شغّال دلوقتي؟ (شاشة الأذان بتقفل معاه). */
+    static boolean isOn() {
+        AdhanService s = running;
+        return s != null && s.player != null;
+    }
+
+    /** آخر أذان خلص لوحده للآخر؟ (مش اتوقف): الشاشة ساعتها بتعرض دعاء بعد الأذان. */
+    static boolean endedByItself() {
+        return ended;
     }
 
     @Override
@@ -144,6 +158,7 @@ public class AdhanService extends Service {
             prayer = intent == null ? PrayerTimes.FAJR
                     : intent.getIntExtra("prayer", PrayerTimes.FAJR);
             test = intent != null && intent.getBooleanExtra(AdhanReceiver.EXTRA_TEST, false);
+            due = intent == null || test ? 0 : intent.getLongExtra(AdhanReceiver.EXTRA_DUE, 0);
             day = Progress.dayKey(0);
         }
         if (day == null) day = Progress.dayKey(0);
@@ -158,6 +173,7 @@ public class AdhanService extends Service {
             }
         } catch (RuntimeException e) {
             AdhanCheck.record(this, "النظام رفض إشعار الأذان (" + e.getClass().getSimpleName() + ")");
+            AdhanGuard.result(this, prayer, due, GuardLog.BLOCKED);
             throw e;
         }
 
@@ -195,12 +211,17 @@ public class AdhanService extends Service {
                 .setContentTitle(test ? "تجربة الأذان"
                         : "حان الآن موعد صلاة " + PrayerTimes.NAMES[prayer])
                 .setContentText(text)
-                .setContentIntent(Notifications.openApp(this))
+                .setContentIntent(AdhanActivity.open(this, prayer, test))
                 .setCategory(Notification.CATEGORY_ALARM)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setShowWhen(false)
                 .setOngoing(true)
                 .addAction(stopAction);
+        // شاشة الأذان: النظام بيفتحها لو الموبايل مقفول، ولو مفتوح بيبان الإشعار بس.
+        // زيادة على الإشعار مش بديل: لو النظام منعها الأذان والإشعار شغالين عادي.
+        if (Prefs.adhanScreen(this) && AdhanGuard.fullScreenAllowed(this)) {
+            b.setFullScreenIntent(AdhanActivity.open(this, prayer, test), true);
+        }
         if (fard && logged == PrayerLog.NOT_PRAYED) {
             b.addAction(new Notification.Action.Builder(null, "صلّيت",
                     PrayedReceiver.intent(this, prayer, day, PrayerLog.ALONE, 62)).build());
@@ -212,6 +233,7 @@ public class AdhanService extends Service {
 
     private void play(int prayer) {
         releasePlayer();
+        ended = false;
         MediaPlayer mp = new MediaPlayer();
         try {
             mp.setAudioAttributes(new AudioAttributes.Builder()
@@ -232,7 +254,10 @@ public class AdhanService extends Service {
                 if (alarm == null) alarm = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
                 mp.setDataSource(this, alarm);
             }
-            mp.setOnCompletionListener(p -> finish());
+            mp.setOnCompletionListener(p -> {
+                ended = true;
+                finish();
+            });
             mp.setOnErrorListener((p, what, extra) -> {
                 AdhanCheck.record(this, "الصوت وقف بخطأ " + what + "/" + extra);
                 finish();
@@ -242,11 +267,13 @@ public class AdhanService extends Service {
             player = mp;
             startExtras(mp);
             mp.start();
+            AdhanGuard.result(this, prayer, due, GuardLog.PLAYED);
             int vol = AdhanCheck.alarmVolume(this);
             AdhanCheck.record(this, (loaded ? "الأذان اشتغل" : "ملف الأذان مش موجود: اشتغلت نغمة المنبّه")
                     + (vol == 0 ? " — بس صوت المنبّه على صفر" : ""));
         } catch (Exception e) {
             AdhanCheck.record(this, "فشل تشغيل صوت الأذان (" + e.getClass().getSimpleName() + ")");
+            AdhanGuard.result(this, prayer, due, GuardLog.FAILED);
             stopExtras();
             if (player == mp) player = null;
             mp.release();

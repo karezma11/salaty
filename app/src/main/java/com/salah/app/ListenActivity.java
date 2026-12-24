@@ -124,8 +124,10 @@ public class ListenActivity extends BaseActivity
     private void addTileRow(LinearLayout content, View a, View b) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, px(78), 1f);
-        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(0, px(78), 1f);
+        int h = Math.round(px(78)
+                * Math.max(1f, getResources().getConfiguration().fontScale));
+        LinearLayout.LayoutParams la = new LinearLayout.LayoutParams(0, h, 1f);
+        LinearLayout.LayoutParams lb = new LinearLayout.LayoutParams(0, h, 1f);
         lb.setMarginStart(px(8));
         row.addView(a, la);
         row.addView(b, lb);
@@ -158,6 +160,7 @@ public class ListenActivity extends BaseActivity
         col.setPadding(px(12), px(10), px(12), px(8));
         TextView tt = text(t, 15, Color.WHITE, true);
         Ui.applyNaskh(tt, true);
+        tt.setIncludeFontPadding(false);
         col.addView(tt);
         TextView ss = text(s, 11, 0xE6FFFFFF, false);
         col.addView(ss);

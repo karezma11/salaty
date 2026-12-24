@@ -17,6 +17,7 @@ public class RamadanActivity extends BaseActivity implements Audio.Listener {
 
     private SleepStrip sleepStrip;
     private PlayerBar player;
+    private TextView fasting;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,6 +39,25 @@ public class RamadanActivity extends BaseActivity implements Audio.Listener {
         title.setPadding(p, p, p, p);
         root.addView(title, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // فوانيس الصيام: شريط دهبي فوق الفوانيس الأربعة
+        fasting = new TextView(this);
+        fasting.setTextColor(RamadanArt.GOLD_LIGHT);
+        fasting.setTextSize(15);
+        fasting.setGravity(android.view.Gravity.CENTER);
+        fasting.setMinHeight(Math.round(52 * d));
+        fasting.setPadding(p, p / 2, p, p / 2);
+        android.graphics.drawable.GradientDrawable box =
+                new android.graphics.drawable.GradientDrawable();
+        box.setColor(0xFF07402A);
+        box.setStroke(Math.round(1.5f * d), RamadanArt.GOLD);
+        box.setCornerRadius(16 * d);
+        fasting.setBackground(box);
+        fasting.setOnClickListener(v -> startActivity(new Intent(this, FastingActivity.class)));
+        LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        flp.setMargins(p, p, p, p / 2);
+        root.addView(fasting, flp);
 
         root.addView(new Lanterns(this), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -62,6 +82,8 @@ public class RamadanActivity extends BaseActivity implements Audio.Listener {
     protected void onResume() {
         super.onResume();
         Audio.attach(this);
+        String fasts = FastingLog.summary(this);
+        fasting.setText(fasts.isEmpty() ? "فوانيس الصيام" : "فوانيس الصيام  ·  " + fasts);
         player.refresh();
         sleepStrip.resume();
     }

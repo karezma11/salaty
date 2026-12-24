@@ -16,7 +16,9 @@ public class AdhkarReceiver extends BroadcastReceiver {
         Scheduler.scheduleAdhkar(context);
         if (!Prefs.adhkarReminder(context)) return;
 
-        Intent open = new Intent(context, AdhkarActivity.class)
+        // على الجلسة نفسها، مش قايمة الأذكار
+        Intent open = new Intent(context, AdhkarSessionActivity.class)
+                .putExtra("chapter", evening ? 28 : 27)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(context, evening ? 61 : 60, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

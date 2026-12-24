@@ -26,32 +26,26 @@ public final class Ramadan {
         return h.month == 9 ? h.day : 0;
     }
 
-    private static Hijri.Date hijriAt(Calendar today, int dayOffset, int hijriOffset) {
-        Calendar c = (Calendar) today.clone();
-        c.set(Calendar.HOUR_OF_DAY, 12);
-        c.add(Calendar.DAY_OF_MONTH, dayOffset);
-        return Hijri.of(c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1,
-                c.get(Calendar.DAY_OF_MONTH), hijriOffset);
-    }
-
     /**
      * كام يوم من النهارده لأول رمضان بتاع الإمساكية: لو احنا في رمضان بيرجع أوله
      * (صفر أو سالب)، وإلا أول رمضان الجاي.
      */
-    static int monthStart(Calendar today, int hijriOffset) {
-        Hijri.Date h = hijriAt(today, 0, hijriOffset);
+    static int monthStart(Calendar today, Hijri.Cal cal) {
+        long jd = Hijri.jd(today);
+        Hijri.Date h = cal.at(jd);
         if (h.month == 9) return 1 - h.day;
         for (int i = 1; i <= 400; i++) {
-            if (hijriAt(today, i, hijriOffset).month == 9) return i;
+            if (cal.at(jd + i).month == 9) return i;
         }
         return 0;
     }
 
     /** أيام رمضان (بفرق الأيام عن النهارده) من أوله لآخره. */
-    static int[] monthDays(Calendar today, int hijriOffset) {
-        int start = monthStart(today, hijriOffset);
+    static int[] monthDays(Calendar today, Hijri.Cal cal) {
+        int start = monthStart(today, cal);
+        long jd = Hijri.jd(today);
         int n = 0;
-        while (n < 30 && hijriAt(today, start + n, hijriOffset).month == 9) n++;
+        while (n < 30 && cal.at(jd + start + n).month == 9) n++;
         int[] days = new int[n];
         for (int i = 0; i < n; i++) days[i] = start + i;
         return days;
@@ -63,7 +57,7 @@ public final class Ramadan {
         if (month == 12 && day >= 9 && day <= 13) return "أيام العيد — شغّل التكبيرات";
         if (month == 9) {
             return day >= 27 ? "العيد قرّب — التكبيرات والأدعية جاهزة"
-                    : "رمضان كريم — الإمساكية والأدعية والأغاني";
+                    : "رمضان كريم — نوّر فانوس النهارده";
         }
         if (daysToRamadan >= 1 && daysToRamadan <= 30) {
             return "باقي " + Ui.arabicDigits(daysToRamadan) + " يوم على رمضان — الإمساكية جاهزة";

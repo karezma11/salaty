@@ -213,6 +213,17 @@ public final class Notifications {
             String curDay = Progress.dayKey(cur[1]);
             boolean curPending = PrayerLog.stateOn(c, curDay, cur[0]) == PrayerLog.NOT_PRAYED;
 
+            // بين الأذان والإقامة: العدّ للإقامة، وبعدها IqamaReceiver بيرجّعه للصلاة الجاية
+            Iqama iqama = Iqama.now(c);
+            String title = name + "  " + time;
+            long countTo = next[1];
+            if (iqama != null) {
+                title = "إقامة " + PrayerTimes.NAMES[iqama.prayer] + " حوالي "
+                        + AdhanGuard.clock(iqama.iqamaAt);
+                countTo = iqama.iqamaAt;
+                when = name + " " + time;
+            }
+
             // تصميم أندرويد العادي، من غير RemoteViews: على vivo (Funtouch 15) الإشعار
             // بالتصميم المخصص كان بيتسجّل وبعدين واجهة النظام بتشيله ومابيظهرش خالص.
             Notification.InboxStyle inbox = new Notification.InboxStyle()
@@ -229,7 +240,7 @@ public final class Notifications {
             Notification.Builder b = new Notification.Builder(c, CH_TIMES)
                     .setSmallIcon(Notifications.smallIcon(c))
                     .setColor(accent(c))
-                    .setContentTitle(name + "  " + time)
+                    .setContentTitle(title)
                     .setContentText(when + "  ·  " + TimesCard.hijriLine(c))
                     .setLargeIcon(appIcon(c))
                     .setStyle(inbox)
@@ -237,7 +248,7 @@ public final class Notifications {
                     .setOngoing(true)
                     .setOnlyAlertOnce(true)
                     // عدّاد تنازلي لحد الصلاة الجاية في رأس الإشعار، بيعدّ لوحده
-                    .setWhen(next[1])
+                    .setWhen(countTo)
                     .setShowWhen(true)
                     .setUsesChronometer(true)
                     .setChronometerCountDown(true);
@@ -258,7 +269,7 @@ public final class Notifications {
                 b.setStyle(new Notification.BigPictureStyle()
                         .bigPicture(card)
                         .bigLargeIcon((android.graphics.Bitmap) null)
-                        .setBigContentTitle(name + "  " + time)
+                        .setBigContentTitle(title)
                         .setSummaryText(when));
             } catch (Throwable ignored) {
             }

@@ -31,9 +31,16 @@ public class MainActivity extends BaseActivity {
     private static final int REQ_LOCATION = 100;
     private static final int REQ_NOTIF = 101;
 
-    private TextView cityView, dateView, nextName, nextTime, countdown, warning, hint, season;
-    private int seasonKey;
+    private TextView cityView, dateView, nextLabel, nextName, nextTime, countdown, warning, hint,
+            season;
+    /** كروت فوق الأقسام: ليلة الرؤية، وحارس الأذان. */
+    private HomeCards cards;
+    private String seasonKey = "";
     private RamadanHeader ramadanHeader;
+    /** السما الحيّة ورا الرأس، ووضعها: ٠ مقفولة، ١ ظاهرة، ٢ زينة رمضان مكانها. */
+    private SkyView sky;
+    private LinearLayout hero;
+    private int skyMode = -1;
     /** القيام (الشكل ج): سطر بالهلال في الرأس بعد العشاء لحد الفجر. */
     private TextView qiyamLine;
     private LinearLayout timesRow;
@@ -63,6 +70,7 @@ public class MainActivity extends BaseActivity {
 
         cityView = findViewById(R.id.cityView);
         dateView = findViewById(R.id.dateView);
+        nextLabel = findViewById(R.id.nextLabel);
         nextName = findViewById(R.id.nextName);
         nextTime = findViewById(R.id.nextTime);
         countdown = findViewById(R.id.countdown);
@@ -73,10 +81,15 @@ public class MainActivity extends BaseActivity {
 
         Ui.applyNaskh(cityView, true);
         Ui.applyNaskh(nextName, true);
+        // الرأس غامق في الوضعين، وgold_soft في الوضع الليلي بنّي غامق مابيتقريش
+        nextTime.setTextColor(0xFFF3E8C8);
         // وضع رمضان: الرأس بيتزيّن بالفوانيس والعدّ للإفطار
-        ramadanHeader = new RamadanHeader(this, findViewById(R.id.hero),
-                findViewById(R.id.nextLabel), (View) nextName.getParent(), countdown);
-        android.widget.LinearLayout hero = findViewById(R.id.hero);
+        hero = findViewById(R.id.hero);
+        addSky();
+        ramadanHeader = new RamadanHeader(this, hero,
+                nextLabel, (View) nextName.getParent(), countdown);
+        cards = new HomeCards(this, (ViewGroup) season.getParent(),
+                ((ViewGroup) season.getParent()).indexOfChild(season));
         qiyamLine = new TextView(this);
         qiyamLine.setTextColor(0xFFC9D3FF);
         qiyamLine.setTextSize(13);
@@ -120,6 +133,8 @@ public class MainActivity extends BaseActivity {
         handler.removeCallbacks(ticker);
         ticker.run();
         Scheduler.scheduleAll(this);
+        // المنبّه بيرنّ والإشعارات مقفولة: دي الطريقة الوحيدة يتقفل
+        WakeAlarm.openIfRinging(this);
         UpdatePrompt.onOpen(this);
     }
 
@@ -130,6 +145,41 @@ public class MainActivity extends BaseActivity {
     }
 
     // ---------- بناء العناصر ----------
+
+    /** السما بتتحط ورا الرأس في نفس مكانه، بنفس الزوايا المدوّرة من تحت. */
+    private void addSky() {
+        ViewGroup parent = (ViewGroup) hero.getParent();
+        int index = parent.indexOfChild(hero);
+        ViewGroup.LayoutParams lp = hero.getLayoutParams();
+        parent.removeView(hero);
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        sky = new SkyView(this);
+        sky.setVisibility(View.GONE);
+        float r = 28 * getResources().getDisplayMetrics().density;
+        sky.setOutlineProvider(new android.view.ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, android.graphics.Outline o) {
+                o.setRoundRect(0, Math.round(-r), v.getWidth(), v.getHeight(), r);
+            }
+        });
+        sky.setClipToOutline(true);
+        frame.addView(sky, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        frame.addView(hero, new android.widget.FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        parent.addView(frame, index, lp);
+        sky.avoid((View) cityView.getParent().getParent(), hero);
+    }
+
+    private void updateSky() {
+        int mode = ramadanHeader.isShown() ? 2 : Prefs.liveSky(this) ? 1 : 0;
+        if (mode == skyMode) return;
+        skyMode = mode;
+        sky.setVisibility(mode == 1 ? View.VISIBLE : View.GONE);
+        // في رمضان الرأس بيرسم خلفيته بنفسه
+        if (mode == 1) hero.setBackground(null);
+        else if (mode == 0) hero.setBackgroundResource(R.drawable.bg_hero);
+    }
 
     private void buildTimesRow() {
         LayoutInflater inflater = LayoutInflater.from(this);
@@ -177,13 +227,16 @@ public class MainActivity extends BaseActivity {
         TextView title = card.findViewById(R.id.label);
         title.setText(label);
         Ui.applyNaskh(title, true);
+        title.setIncludeFontPadding(false);
         ((TextView) card.findViewById(R.id.sub)).setText(sub);
         card.setOnClickListener(click);
         // لازم ناخد المقاسات من الـ XML، وإلا الكروت بتلزق في بعضها
         ViewGroup.MarginLayoutParams from = (ViewGroup.MarginLayoutParams) card.getLayoutParams();
         GridLayout.LayoutParams lp = new GridLayout.LayoutParams();
         lp.width = 0;
-        lp.height = from.height;
+        // الطول ثابت في الـ XML، والسطر التاني بيتقصّ مع خط الموبايل الكبير
+        lp.height = Math.round(from.height
+                * Math.max(1f, getResources().getConfiguration().fontScale));
         lp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
         lp.setMargins(from.leftMargin, from.topMargin, from.rightMargin, from.bottomMargin);
         lp.setMarginStart(from.leftMargin);
@@ -214,20 +267,30 @@ public class MainActivity extends BaseActivity {
             row.setPadding(pl, pt, pr, pb);
         }
 
-        nextName.setText(PrayerTimes.NAMES[nextIdx]);
-        nextTime.setText(PrayerTimes.format(t[nextIdx]));
+        // بين الأذان والإقامة الرأس بيعدّ للإقامة، وبعدها بيرجع للصلاة الجاية
+        Iqama iqama = Iqama.now(this);
+        boolean toIqama = iqama != null;
+        nextLabel.setText(toIqama ? "أذّن " + PrayerTimes.NAMES[iqama.prayer] + " · الإقامة تقريبًا"
+                : "الصلاة القادمة");
+        nextName.setText(toIqama ? "إقامة " + PrayerTimes.NAMES[iqama.prayer]
+                : PrayerTimes.NAMES[nextIdx]);
+        nextTime.setText(toIqama ? AdhanGuard.clock(iqama.iqamaAt)
+                : PrayerTimes.format(t[nextIdx]));
 
-        long left = Math.max(0, (next[1] - System.currentTimeMillis()) / 1000L);
+        long left = Math.max(0, ((toIqama ? iqama.iqamaAt : next[1])
+                - System.currentTimeMillis()) / 1000L);
         long h = left / 3600, m = (left % 3600) / 60, s = left % 60;
         countdown.setText(h > 0
                 ? "باقي " + h + " ساعة و " + m + " دقيقة"
                 : "باقي " + m + " دقيقة و " + s + " ثانية");
+        cards.refresh();
 
         try {
             ramadanHeader.update(this);
         } catch (Exception ignored) {
             // الرأس العادي يفضل ظاهر
         }
+        updateSky();
         // بعد العشاء لحد الفجر: الصلاة الجاية الفجر
         try {
             long q = nextIdx == PrayerTimes.FAJR ? Scheduler.qiyamMillis(this) : 0;
@@ -249,20 +312,21 @@ public class MainActivity extends BaseActivity {
 
         // شريط الموسم (رمضان والعيد)، بيتحسب مرة لليوم
         Hijri.Date hijri = Hijri.today(this);
-        int key = hijri.month * 100 + hijri.day;
-        if (key != seasonKey) {
+        String key = hijri.month + "/" + hijri.day + "/" + Prefs.hijriStarts(this);
+        if (!key.equals(seasonKey)) {
             seasonKey = key;
             String text = Ramadan.banner(hijri.month, hijri.day, Hijri.daysToRamadan(this));
             season.setVisibility(text == null ? View.GONE : View.VISIBLE);
             if (text != null) {
                 season.setText("🏮  " + text);
-                Class<?> target = Ramadan.isEid(hijri.month, hijri.day)
-                        ? TakbeerActivity.class : RamadanActivity.class;
+                Class<?> target = Ramadan.isEid(hijri.month, hijri.day) ? TakbeerActivity.class
+                        : hijri.month == 9 && hijri.day < 27 ? FastingActivity.class
+                        : RamadanActivity.class;
                 season.setOnClickListener(v -> startActivity(new Intent(this, target)));
             }
         }
 
-        String fasting = Hijri.fastingReason(this);
+        String fasting = Hijri.fastingReason(this, 0);
         if (fasting != null) {
             hint.setVisibility(View.VISIBLE);
             hint.setText("صيام مستحب النهاردة: " + fasting);
@@ -352,7 +416,8 @@ public class MainActivity extends BaseActivity {
 
     private void applyLocation(Location l) {
         Prefs.setLocation(this, "موقعي الحالي", l.getLatitude(), l.getLongitude());
-        Scheduler.scheduleAdhan(this);
+        // كل حاجة مبنية على الموقع، مش الأذان بس
+        Scheduler.scheduleAll(this);
         refresh();
     }
 

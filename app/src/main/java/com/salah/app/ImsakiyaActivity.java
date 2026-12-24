@@ -48,7 +48,7 @@ public class ImsakiyaActivity extends BaseActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         d = getResources().getDisplayMetrics().density;
-        days = Ramadan.monthDays(Calendar.getInstance(), Prefs.hijriOffset(this));
+        days = Ramadan.monthDays(Calendar.getInstance(), Hijri.cal(this));
         if (days.length == 0) {
             finish();
             return;

@@ -47,6 +47,15 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
         list.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(this);
         badges.clear();
+        View search = inflater.inflate(R.layout.item_setting, list, false);
+        TextView find = search.findViewById(R.id.label);
+        find.setText("بحث في الأذكار");
+        find.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_search, 0, 0, 0);
+        find.setCompoundDrawablePadding(Math.round(8 * getResources().getDisplayMetrics().density));
+        Ui.applyNaskh(find, true);
+        ((TextView) search.findViewById(R.id.value)).setText("كلمة من الذكر أو من اسم الباب");
+        search.setOnClickListener(v -> askSearch());
+        list.addView(search);
         for (Dhikr.Category cat : cats) {
             View row = inflater.inflate(R.layout.item_setting, list, false);
             TextView label = row.findViewById(R.id.label);
@@ -79,16 +88,19 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
 
     private void showResults(String query) {
         java.util.List<Dhikr.Item> hits = Dhikr.search(this, query, 80);
-        if (hits.isEmpty()) {
+        java.util.List<Dhikr.Chapter> named = chaptersNamed(query);
+        if (hits.isEmpty() && named.isEmpty()) {
             Toast.makeText(this, "مفيش نتائج", Toast.LENGTH_SHORT).show();
             return;
         }
-        level = 2;
+        // الرجوع من النتايج للأقسام على طول
+        level = 1;
         title.setText("نتائج البحث");
-        sub.setText(Ui.arabicDigits(hits.size()) + " نتيجة لـ \u201c" + query + "\u201d");
+        sub.setText(Ui.arabicDigits(named.size() + hits.size()) + " نتيجة لـ \u201c" + query + "\u201d");
         list.removeAllViews();
         badges.clear();
         LayoutInflater inflater = LayoutInflater.from(this);
+        for (Dhikr.Chapter ch : named) list.addView(chapterRow(inflater, ch));
         for (Dhikr.Item it : hits) {
             View row = inflater.inflate(R.layout.item_dhikr, list, false);
             TextView text = row.findViewById(R.id.text);
@@ -101,19 +113,32 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
             if (audio) badges.put(idOf(it), counter);
             counter.setOnClickListener(v -> {
                 if (audio) toggle(it, counter);
-                else showReference(it);
+                else showReference(this, it);
             });
             row.setOnClickListener(v -> {
                 if (audio) toggle(it, counter);
-                else showReference(it);
+                else showReference(this, it);
             });
             row.setOnLongClickListener(v -> {
-                showReference(it);
+                showReference(this, it);
                 return true;
             });
             list.addView(row);
         }
         refreshBadges();
+    }
+
+    /** الأبواب اللي اسمها فيه الكلمة: «النوم» مثلًا مش مكتوبة في نص الأذكار نفسها. */
+    private List<Dhikr.Chapter> chaptersNamed(String query) {
+        List<Dhikr.Chapter> out = new java.util.ArrayList<>();
+        String q = Quran.normalize(query);
+        if (q.isEmpty()) return out;
+        for (Dhikr.Category cat : Dhikr.categories(this)) {
+            for (Dhikr.Chapter ch : Dhikr.chapters(this, cat.id)) {
+                if (Quran.normalize(ch.name).contains(q)) out.add(ch);
+            }
+        }
+        return out;
     }
 
     // ---------- المستوى التاني ----------
@@ -128,16 +153,26 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
         list.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(this);
         badges.clear();
-        for (Dhikr.Chapter ch : chs) {
-            View row = inflater.inflate(R.layout.item_setting, list, false);
-            TextView label = row.findViewById(R.id.label);
-            label.setText(ch.name);
-            Ui.applyNaskh(label, true);
-            ((TextView) row.findViewById(R.id.value)).setText(
-                    Ui.arabicDigits(Dhikr.items(this, ch.id).size()) + " ذكر");
-            row.setOnClickListener(v -> showItems(ch.id, ch.name));
-            list.addView(row);
-        }
+        for (Dhikr.Chapter ch : chs) list.addView(chapterRow(inflater, ch));
+    }
+
+    private View chapterRow(LayoutInflater inflater, Dhikr.Chapter ch) {
+        View row = inflater.inflate(R.layout.item_setting, list, false);
+        TextView label = row.findViewById(R.id.label);
+        label.setText(ch.name);
+        Ui.applyNaskh(label, true);
+        ((TextView) row.findViewById(R.id.value)).setText(
+                Ui.arabicDigits(Dhikr.items(this, ch.id).size()) + " ذكر");
+        row.setOnClickListener(v -> {
+            // الباب ممكن يتفتح من البحث، والرجوع منه لازم يروح لقسمه
+            for (Dhikr.Category cat : Dhikr.categories(this)) {
+                if (cat.id != ch.categoryId) continue;
+                categoryId = cat.id;
+                categoryName = cat.name;
+            }
+            showItems(ch.id, ch.name);
+        });
+        return row;
     }
 
     // ---------- المستوى التالت ----------
@@ -151,6 +186,16 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
         list.removeAllViews();
         badges.clear();
         LayoutInflater inflater = LayoutInflater.from(this);
+
+        if (AdhkarSessionActivity.has(chId)) {
+            View start = inflater.inflate(R.layout.item_setting, list, false);
+            TextView l = start.findViewById(R.id.label);
+            l.setText("ابدأ الجلسة");
+            Ui.applyNaskh(l, true);
+            ((TextView) start.findViewById(R.id.value)).setText("ذكر ذكر بالعدّاد");
+            start.setOnClickListener(v -> startActivity(AdhkarSessionActivity.open(this, chId)));
+            list.addView(start);
+        }
 
         // تشغيل الباب كله ورا بعض
         java.util.List<Dhikr.Item> withAudio = new java.util.ArrayList<>();
@@ -181,7 +226,7 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
             final int from = withAudio.indexOf(it);
             View.OnClickListener play = v -> {
                 if (!audio) {
-                    showReference(it);
+                    showReference(this, it);
                 } else if (idOf(it).equals(Audio.currentId())) {
                     Audio.stop();
                 } else {
@@ -191,25 +236,25 @@ public class AdhkarActivity extends BaseActivity implements Audio.Listener {
             counter.setOnClickListener(play);
             row.setOnClickListener(play);
             row.setOnLongClickListener(v -> {
-                showReference(it);
+                showReference(this, it);
                 return true;
             });
             list.addView(row);
         }
     }
 
-    private void showReference(Dhikr.Item it) {
+    static void showReference(android.app.Activity a, Dhikr.Item it) {
         String ref = it.reference == null || it.reference.trim().isEmpty()
                 ? "مفيش تخريج مسجّل للذكر ده." : it.reference;
         final String key = "dhikr:" + it.id;
-        final boolean fav = Bookmarks.hasFav(this, key);
-        new AlertDialog.Builder(this)
+        final boolean fav = Bookmarks.hasFav(a, key);
+        new AlertDialog.Builder(a)
                 .setTitle("التخريج")
                 .setMessage(ref)
                 .setPositiveButton("تمام", null)
                 .setNegativeButton(fav ? "شيل من المفضلة" : "ضيف للمفضلة", (d, w) -> {
-                    Bookmarks.toggleFav(this, key);
-                    Toast.makeText(this, fav ? "اتشال من المفضلة" : "اتضاف للمفضلة",
+                    Bookmarks.toggleFav(a, key);
+                    Toast.makeText(a, fav ? "اتشال من المفضلة" : "اتضاف للمفضلة",
                             Toast.LENGTH_SHORT).show();
                 })
                 .show();

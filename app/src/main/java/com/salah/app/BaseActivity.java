@@ -13,8 +13,17 @@ public class BaseActivity extends AppCompatActivity {
     @Override
     protected void attachBaseContext(Context base) {
         Configuration cfg = new Configuration(base.getResources().getConfiguration());
-        cfg.fontScale = Prefs.fontScale(base);
+        cfg.fontScale = fontScale(base, cfg.fontScale);
         super.attachBaseContext(base.createConfigurationContext(cfg));
+    }
+
+    /**
+     * حجم الخط: اللي المستخدم اختاره من التطبيق، ولو مااختارش يبقى حجم خط الموبايل نفسه
+     * (كان بيتجاهله ويرجّعه عادي). أقصى حاجة ١٫٤٥ عشان الشاشات ماتتكسرش.
+     */
+    static float fontScale(Context base, float system) {
+        float s = Prefs.fontScaleChosen(base) ? Prefs.fontScale(base) : system;
+        return Math.max(0.85f, Math.min(1.45f, s));
     }
 
     /** يربط أزرار الشريط السفلي لو موجود في التخطيط. */

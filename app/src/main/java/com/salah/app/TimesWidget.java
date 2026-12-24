@@ -38,10 +38,15 @@ public class TimesWidget extends AppWidgetProvider {
 
             v.setTextViewText(R.id.wHijri, TimesCard.hijriLine(c));
             v.setTextViewText(R.id.wCity, Prefs.city(c));
-            v.setTextViewText(R.id.wNext, PrayerTimes.NAMES[idx] + " بعد");
+            // بين الأذان والإقامة العدّ بيبقى للإقامة
+            Iqama iqama = Iqama.now(c);
+            v.setTextViewText(R.id.wNext, iqama != null
+                    ? "إقامة " + PrayerTimes.NAMES[iqama.prayer] + " بعد"
+                    : PrayerTimes.NAMES[idx] + " بعد");
 
             // العدّاد بيعدّ لوحده كل ثانية من غير ما يصحّي التطبيق
-            long msLeft = Math.max(0, next[1] - System.currentTimeMillis());
+            long msLeft = Math.max(0, (iqama != null ? iqama.iqamaAt : next[1])
+                    - System.currentTimeMillis());
             v.setChronometer(R.id.wCount, SystemClock.elapsedRealtime() + msLeft, null, true);
             v.setChronometerCountDown(R.id.wCount, true);
 

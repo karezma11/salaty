@@ -52,7 +52,7 @@ public class RamadanTest {
     @Test
     public void imsakiyaCoversNextRamadanThenTheCurrentOne() {
         Calendar today = new GregorianCalendar(2026, Calendar.DECEMBER, 21, 23, 30);
-        int[] days = Ramadan.monthDays(today, 0);
+        int[] days = Ramadan.monthDays(today, new Hijri.Cal(0, null));
         assertTrue(days.length == 29 || days.length == 30);
         Hijri.Date first = hijri(today, days[0]);
         assertEquals(1448, first.year);
@@ -62,7 +62,7 @@ public class RamadanTest {
         // من جوه رمضان: نفس الشهر من أوله
         Calendar inside = (Calendar) today.clone();
         inside.add(Calendar.DAY_OF_MONTH, days[0] + 10);
-        assertEquals(-10, Ramadan.monthStart(inside, 0));
+        assertEquals(-10, Ramadan.monthStart(inside, new Hijri.Cal(0, null)));
     }
 
     @Test

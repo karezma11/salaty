@@ -14,6 +14,8 @@ public final class PrayerLog {
     public static final int ALONE = 1;
     public static final int JAMAA = 2;
 
+    private static final String LOGGED_AT = "logged_at", LOGGED = "logged_prayer";
+
     private PrayerLog() {
     }
 
@@ -42,9 +44,22 @@ public final class PrayerLog {
             e.remove(onTime);
         } else if (stateOn(c, day, prayer) == NOT_PRAYED) {
             // أول تسجيل: نشوف هل لسه في وقتها
-            e.putBoolean(onTime, onTimeNow(c, day, prayer));
+            boolean now = onTimeNow(c, day, prayer);
+            e.putBoolean(onTime, now);
+            // لسه مصلّي: الرئيسية بتعرض أذكار بعد الصلاة شوية
+            if (now) e.putLong(LOGGED_AT, System.currentTimeMillis()).putInt(LOGGED, prayer);
         }
         e.apply();
+    }
+
+    /** الصلاة اللي اتسجّلت في آخر نص ساعة، أو −١. */
+    static int justLogged(Context c) {
+        long ago = System.currentTimeMillis() - sp(c).getLong(LOGGED_AT, 0);
+        return ago >= 0 && ago < 30 * 60000L ? sp(c).getInt(LOGGED, -1) : -1;
+    }
+
+    static void forgetLogged(Context c) {
+        sp(c).edit().remove(LOGGED_AT).apply();
     }
 
     /** {مسجّلة في وقتها، متسجّل معاها الوقت} في آخر days يوم. */
