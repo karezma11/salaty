@@ -30,6 +30,27 @@ public final class Audio {
     private static String title = "";
     private static String subtitle = "";
     private static boolean paused;
+    /** واقف عشان مكالمة، وهيكمّل لوحده لما تخلص. */
+    private static boolean held;
+    /** البث وصل (الملفات بتبقى جاهزة على طول). */
+    private static boolean ready;
+    private static final SoundFocus focus = new SoundFocus(new SoundFocus.Player() {
+        @Override
+        public void onSilence(boolean comesBack) {
+            // اللي المستخدم وقّفه بإيده مش هيكمّل بعد المكالمة
+            boolean byUs = isActive() && (held || !paused);
+            pause();
+            held = byUs && comesBack;
+        }
+
+        @Override
+        public void onTurn() {
+            if (!held) return;
+            // الإذاعة بتكمّل من اللي بيتذاع دلوقتي، مش من قبل المكالمة
+            if (liveUrl != null) release();
+            resume();
+        }
+    });
     /** يتحط لما مقطع يفشل، والشاشة بتقراه وتمسحه. */
     private static boolean failed;
 
@@ -49,8 +70,8 @@ public final class Audio {
     }
 
     public static boolean isActive() {
-        // وقت إعادة الاتصال مفيش player، بس الخدمة والإشعار لازم يفضلوا
-        return player != null || reconnecting;
+        // الإذاعة وهي بتوصّل تاني مفيش player، بس الخدمة والإشعار لازم يفضلوا
+        return player != null || liveUrl != null;
     }
 
     /** هل آخر تشغيل فشل؟ القراءة بتصفّر العلامة. */
@@ -66,6 +87,11 @@ public final class Audio {
         } catch (IllegalStateException e) {
             return false;
         }
+    }
+
+    /** واقف بإيد المستخدم أو عشان مكالمة. */
+    static boolean isPaused() {
+        return paused && isActive();
     }
 
     public static void attach(Listener l) {
@@ -91,6 +117,7 @@ public final class Audio {
     public static boolean playAsset(Context c, String assetPath, String id,
                                     String title_, String subtitle_) {
         clearQueue();
+        paused = held = false;
         return playOne(c, assetPath, id, title_, subtitle_);
     }
 
@@ -119,17 +146,19 @@ public final class Audio {
                 return true;
             });
             mp.prepare();
-            mp.start();
+            if (!paused && !focus.take(app)) paused = held = true;
+            if (!paused) mp.start();
             player = mp;
+            ready = true;
             currentId = id;
             title = title_;
             subtitle = subtitle_;
-            paused = false;
             startService(app);
             fire();
             return true;
         } catch (Exception e) {
             mp.release();
+            focus.leave(app);
             return false;
         }
     }
@@ -212,6 +241,7 @@ public final class Audio {
         title = title_;
         subtitle = subtitle_;
         retries = 0;
+        held = paused = !focus.take(app);
         boolean ok = connect(app, true);
         main.removeCallbacks(watchdog);
         if (ok) main.postDelayed(watchdog, 10000);
@@ -232,8 +262,9 @@ public final class Audio {
             mp.setDataSource(liveUrl);
             mp.setOnPreparedListener(p -> {
                 if (player != p) return;
+                ready = true;
                 try {
-                    p.start();
+                    if (!paused) p.start();
                 } catch (IllegalStateException ignored) {
                 }
                 reconnecting = false;
@@ -261,7 +292,7 @@ public final class Audio {
                 if (player == p) dropped();
             });
             player = mp;
-            paused = false;
+            ready = false;
             bufferingSince = android.os.SystemClock.elapsedRealtime();
             // البث بيحتاج وقت للاتصال، فالتحضير بيحصل في الخلفية
             mp.prepareAsync();
@@ -275,6 +306,7 @@ public final class Audio {
             if (first) {
                 failed = true;
                 stopLive();
+                focus.leave(app);
                 return false;
             }
             dropped();
@@ -286,6 +318,12 @@ public final class Audio {
     private static void dropped() {
         if (liveUrl == null) return;
         release();
+        if (paused) {
+            // وقع وهو واقف: بيوصّل تاني لما يكمّل، مش يشتغل لوحده
+            reconnecting = false;
+            fire();
+            return;
+        }
         if (retries >= MAX_RETRIES) {
             failed = true;
             stop();
@@ -347,6 +385,7 @@ public final class Audio {
         queueIds = ids;
         queueTitles = titles;
         queuePos = 0;
+        paused = held = false;
         return playFromQueue(c, subtitle_);
     }
 
@@ -403,25 +442,34 @@ public final class Audio {
     }
 
     public static void pause() {
-        try {
-            if (player != null && player.isPlaying()) {
-                player.pause();
-                paused = true;
-                fire();
-            }
-        } catch (IllegalStateException ignored) {
+        held = false;
+        if (!isActive() || paused) return;
+        paused = true;
+        if (reconnecting) {
+            reconnecting = false;
+            subtitle = "بث مباشر";
+            main.removeCallbacks(retry);
         }
+        if (isPlaying()) player.pause();
+        fire();
     }
 
     public static void resume() {
+        if (!isActive() || !paused) return;
+        held = !focus.take(app);
+        if (held) return;
+        paused = false;
+        if (player == null) {
+            // الإذاعة وقعت وهي واقفة
+            retries = 0;
+            connect(app, false);
+            return;
+        }
         try {
-            if (player != null && paused) {
-                player.start();
-                paused = false;
-                fire();
-            }
+            if (ready) player.start();
         } catch (IllegalStateException ignored) {
         }
+        fire();
     }
 
     public static void toggle() {
@@ -430,10 +478,10 @@ public final class Audio {
             stop();
             return;
         }
-        if (isPlaying()) {
-            pause();
-        } else {
+        if (paused) {
             resume();
+        } else {
+            pause();
         }
     }
 
@@ -452,7 +500,8 @@ public final class Audio {
         stopLive();
         release();
         clearQueue();
-        paused = false;
+        paused = held = false;
+        focus.leave(app);
         currentId = "";
         title = "";
         subtitle = "";

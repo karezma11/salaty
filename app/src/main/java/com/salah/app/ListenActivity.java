@@ -392,6 +392,11 @@ public class ListenActivity extends BaseActivity
     }
 
     @Override
+    public void onPauseChanged() {
+        runOnUiThread(this::refresh);
+    }
+
+    @Override
     public void onProgress(int sura, int done, int total) {
         if (pendingQueue == null || pendingQueue[pendingFrom] != sura) return;
         runOnUiThread(() -> miniSub.setText("بتتحمّل… " + Ui.arabicDigits(done) + " من "

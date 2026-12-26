@@ -38,18 +38,21 @@ final class MediaNotif {
     private static Bitmap art;
 
     private final MediaSession session;
+    /** اللي مكتوب في الكارت دلوقتي. */
+    private boolean playing;
 
     MediaNotif(Context c, String tag, Controls controls) {
         session = new MediaSession(c, tag);
         session.setCallback(new MediaSession.Callback() {
             @Override
             public void onPlay() {
-                controls.toggle();
+                // السماعة والعربية بيبعتوا «شغّل» و«وقّف» حوالين المكالمة، مش «اعكس»
+                if (!playing) controls.toggle();
             }
 
             @Override
             public void onPause() {
-                controls.toggle();
+                if (playing) controls.toggle();
             }
 
             @Override
@@ -86,6 +89,7 @@ final class MediaNotif {
     Notification build(Context c, String channel, String title, String text, boolean playing,
                        PendingIntent open, PendingIntent toggle, PendingIntent next,
                        PendingIntent sleep, boolean sleepOn, PendingIntent stop) {
+        this.playing = playing;
         Bitmap artwork = artwork(c);
         session.setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)

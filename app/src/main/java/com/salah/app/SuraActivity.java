@@ -963,6 +963,11 @@ public class SuraActivity extends BaseActivity
     }
 
     @Override
+    public void onPauseChanged() {
+        main.post(this::syncControls);
+    }
+
+    @Override
     public void onStopped() {
         main.post(() -> {
             if (highlight != null && body.getText() instanceof android.text.Spannable) {

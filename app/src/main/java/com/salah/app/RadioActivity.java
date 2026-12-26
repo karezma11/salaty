@@ -138,6 +138,7 @@ public class RadioActivity extends BaseActivity implements Audio.Listener {
         for (Map.Entry<String, TextView> e : badges.entrySet()) {
             e.getValue().setText(e.getKey().equals(playing)
                     ? (Audio.isReconnecting() ? "انقطع — بيعيد الاتصال…"
+                    : Audio.isPaused() ? "واقفة مؤقتًا"
                     : Audio.isPlaying() ? "شغّال الآن ⏸" : "جاري الاتصال...") : "بث مباشر");
         }
     }

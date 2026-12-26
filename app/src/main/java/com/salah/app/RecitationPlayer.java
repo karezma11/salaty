@@ -20,6 +20,9 @@ public final class RecitationPlayer {
 
         /** خلصت السورة أو وقف التشغيل. */
         void onStopped();
+
+        /** وقفت مؤقتًا أو كمّلت، من أي مكان (زرار، إشعار، مكالمة). */
+        void onPauseChanged();
     }
 
     private static MediaPlayer player;
@@ -32,6 +35,24 @@ public final class RecitationPlayer {
     private static int ayah;
     private static int lastAyah;
     private static boolean paused;
+    /** واقفة عشان مكالمة، وهتكمّل لوحدها لما تخلص. */
+    private static boolean held;
+    /** ملف الآية جهز. السؤال عن مكانه أو تشغيله قبل كده بيطلّع خطأ بيوقّف التلاوة. */
+    private static boolean ready;
+    private static final SoundFocus focus = new SoundFocus(new SoundFocus.Player() {
+        @Override
+        public void onSilence(boolean comesBack) {
+            // اللي المستخدم وقّفها بإيده مش هتكمّل بعد المكالمة
+            boolean byUs = isActive() && (held || !paused);
+            pause();
+            held = byUs && comesBack;
+        }
+
+        @Override
+        public void onTurn() {
+            if (held) resume();
+        }
+    });
 
     /** تكرار كل آية (1 = مرة واحدة). */
     private static int repeatEach = 1;
@@ -72,7 +93,7 @@ public final class RecitationPlayer {
         }
     }
 
-    /** واقفة بإيد المستخدم، مش السكتة اللي بين آية والتانية. */
+    /** واقفة بإيد المستخدم أو عشان مكالمة، مش السكتة اللي بين آية والتانية. */
     static boolean isPaused() {
         return player != null && paused;
     }
@@ -170,10 +191,10 @@ public final class RecitationPlayer {
         }
     }
 
-    /** مكان الصوت وهو واقف بإيد المستخدم، أو −1. */
+    /** مكان الصوت وهو واقف، أو −1. */
     static int pausedMs() {
         try {
-            return isPaused() ? player.getCurrentPosition() : -1;
+            return isPaused() && ready ? player.getCurrentPosition() : -1;
         } catch (IllegalStateException e) {
             return -1;
         }
@@ -182,7 +203,8 @@ public final class RecitationPlayer {
     /** طول ملف الآية الشغالة بالمللي ثانية، أو −1. */
     static int durationMs() {
         try {
-            return player != null && (paused || player.isPlaying()) ? player.getDuration() : -1;
+            return player != null && ready && (paused || player.isPlaying())
+                    ? player.getDuration() : -1;
         } catch (IllegalStateException e) {
             return -1;
         }
@@ -290,7 +312,7 @@ public final class RecitationPlayer {
         sura = suraIndex;
         ayah = Math.max(1, fromAyah);
         lastAyah = ayahCount;
-        paused = false;
+        paused = held = false;
         playedTimes = 0;
         rangeDone = 0;
         boolean ok = playCurrent();
@@ -317,6 +339,7 @@ public final class RecitationPlayer {
         if (prefetching == sura && Recitation.externalFile(app, sura, ayah) == null
                 && waits < 60) {
             waits++;
+            ready = false;
             final int s = sura, a = ayah;
             waiter.postDelayed(() -> {
                 if (sura == s && ayah == a && app != null) playCurrent();
@@ -350,10 +373,14 @@ public final class RecitationPlayer {
                 if (player != p || sura != startedSura || ayah != startedAyah) {
                     return;
                 }
+                ready = true;
                 try {
                     p.setVolume(volume, volume);
-                    p.start();
-                    applySpeed();
+                    // المكالمة ممكن تيجي في السكتة اللي بين آيتين
+                    if (!paused) {
+                        p.start();
+                        applySpeed();
+                    }
                 } catch (IllegalStateException ignored) {
                 }
                 fireAyah();
@@ -361,7 +388,8 @@ public final class RecitationPlayer {
             });
             releaseOnly();
             player = mp;
-            paused = false;
+            ready = false;
+            if (!paused && !focus.take(app)) paused = held = true;
             mp.prepareAsync();
             fireAyah();
             return true;
@@ -465,23 +493,36 @@ public final class RecitationPlayer {
     }
 
     public static void pause() {
+        held = false;
+        if (player == null || paused) return;
+        paused = true;
         try {
-            if (player != null && player.isPlaying()) {
-                player.pause();
-                paused = true;
-            }
+            if (player.isPlaying()) player.pause();
         } catch (IllegalStateException ignored) {
         }
+        firePause();
     }
 
     public static void resume() {
+        if (player == null || !paused) return;
+        held = !focus.take(app);
+        if (held) return;
+        paused = false;
         try {
-            if (player != null && paused) {
+            if (ready) {
                 player.start();
-                paused = false;
+                applySpeed();
             }
         } catch (IllegalStateException ignored) {
         }
+        firePause();
+    }
+
+    private static void firePause() {
+        Listener l = listener;
+        Listener w = watcher;
+        if (l != null) l.onPauseChanged();
+        if (w != null) w.onPauseChanged();
     }
 
     /** ينتقل لآية معينة في نفس السورة. */
@@ -489,6 +530,7 @@ public final class RecitationPlayer {
         if (player == null || targetAyah < 1 || targetAyah > lastAyah) return;
         ayah = targetAyah;
         playedTimes = 0; // تكرار الآية الجديدة بيتعدّ من الأول
+        paused = held;
         playCurrent();
     }
 
@@ -508,7 +550,8 @@ public final class RecitationPlayer {
         setRange(0, 0, 1);
         repeatEach = 1;
         playedTimes = 0;
-        paused = false;
+        paused = held = false;
+        focus.leave(app);
         sura = 0;
         ayah = 0;
         volume = 1f;
@@ -520,7 +563,8 @@ public final class RecitationPlayer {
 
     private static void finish() {
         releaseOnly();
-        paused = false;
+        paused = held = false;
+        focus.leave(app);
         volume = 1f;
         fireStopped();
         SleepTimer.playbackEnded();

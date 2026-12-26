@@ -55,6 +55,36 @@ public class AdhanService extends Service {
             if (f < 1f) main.postDelayed(this, 250);
         }
     };
+
+    // ===== مكالمة جت والأذان شغّال: بيسكت، ولو خلصت بسرعة (اترفضت مثلًا) بيكمّل =====
+    private static final long CALL_MS = 60000L;
+    /** سكت إمتى عشان المكالمة، أو 0. */
+    private long hushedAt;
+    private final Runnable callWatch = new Runnable() {
+        @Override
+        public void run() {
+            MediaPlayer p = player;
+            if (p == null) return;
+            boolean call = SoundFocus.inCall(AdhanService.this);
+            long now = android.os.SystemClock.elapsedRealtime();
+            try {
+                if (call && hushedAt == 0) {
+                    p.pause();
+                    hushedAt = now;
+                    AdhanCheck.record(AdhanService.this, "الأذان سكت عشان مكالمة");
+                } else if (hushedAt > 0 && now - hushedAt > CALL_MS) {
+                    // أذان بيكمّل بعد مكالمة طويلة يلخبط
+                    finish();
+                    return;
+                } else if (!call && hushedAt > 0) {
+                    p.start();
+                    hushedAt = 0;
+                }
+            } catch (IllegalStateException ignored) {
+            }
+            main.postDelayed(this, 500);
+        }
+    };
     private SensorManager sensors;
     /** شفنا الموبايل مش مقلوب الأول؟ عشان لو كان مقلوب على الترابيزة من الأول الأذان مايقفش. */
     private boolean seenUp;
@@ -83,6 +113,8 @@ public class AdhanService extends Service {
     };
 
     private void startExtras(MediaPlayer mp) {
+        hushedAt = 0;
+        main.postDelayed(callWatch, 500);
         if (Prefs.adhanFade(this)) {
             try {
                 mp.setVolume(0.15f, 0.15f);
@@ -108,6 +140,7 @@ public class AdhanService extends Service {
 
     private void stopExtras() {
         main.removeCallbacks(fade);
+        main.removeCallbacks(callWatch);
         if (sensors != null) {
             try {
                 sensors.unregisterListener(flip);

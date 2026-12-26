@@ -72,7 +72,6 @@ public class RecitationService extends Service
             } else {
                 RecitationPlayer.resume();
             }
-            update();
         } else if (ACTION_NEXT.equals(action)) {
             RecitationPlayer.jumpTo(RecitationPlayer.currentAyah() + 1);
         } else if (ACTION_SLEEP.equals(action)) {
@@ -146,6 +145,11 @@ public class RecitationService extends Service
     @Override
     public void onStopped() {
         finish();
+    }
+
+    @Override
+    public void onPauseChanged() {
+        update();
     }
 
     @Override

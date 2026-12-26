@@ -46,6 +46,11 @@ public class AdhanReceiver extends BroadcastReceiver {
             }
             mode = Prefs.MODE_OFF;
         }
+        if (!test && mode == Prefs.MODE_ADHAN && SoundFocus.inCall(context)) {
+            // الأذان مايطلعش فوق المكالمة: إشعار مكتوب بس
+            AdhanCheck.record(context, "فيه مكالمة: الأذان بقى إشعار من غير صوت");
+            mode = Prefs.MODE_NOTIFY;
+        }
         if (!test && mode == Prefs.MODE_NOTIFY) {
             // قناة الأذان من غير صوت: إشعار يبان فوق من غير ما يعمل صوت
             Notifications.show(context, Notifications.CH_ADHAN, 20,

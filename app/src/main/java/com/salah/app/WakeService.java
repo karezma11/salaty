@@ -37,6 +37,10 @@ public class WakeService extends Service {
     private Vibrator vibrator;
     private PowerManager.WakeLock lock;
     private AudioFocusRequest focus;
+    private AudioAttributes attrs;
+    private boolean vibrates;
+    /** ساكت عشان مكالمة. */
+    private boolean hushed;
 
     private final Runnable tick = new Runnable() {
         @Override
@@ -49,6 +53,8 @@ public class WakeService extends Service {
                 WakeAlarm.timedOut(WakeService.this);
             } else {
                 volume(passed);
+                boolean call = SoundFocus.inCall(WakeService.this);
+                if (call != hushed) hush(call);
                 main.postDelayed(this, 500);
             }
         }
@@ -104,7 +110,8 @@ public class WakeService extends Service {
     }
 
     private void begin() {
-        AudioAttributes attrs = new AudioAttributes.Builder()
+        hushed = false;
+        attrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build();
@@ -131,8 +138,23 @@ public class WakeService extends Service {
                 : AdhanCheck.alarmVolume(this) == 0 ? "منبّه الفجر رن — بس صوت المنبّه على صفر"
                 : "منبّه الفجر رن");
         // من غير صوت الاهتزاز هو اللي فاضل، حتى لو مقفول
-        if (WakeAlarm.vibrates(this) || !sound) vibrate(attrs);
-        main.postDelayed(tick, 500);
+        vibrates = WakeAlarm.vibrates(this) || !sound;
+        if (vibrates) vibrate();
+        main.post(tick);
+    }
+
+    /** المنبّه بيسكت طول المكالمة، وبيرجع يرن بعدها. */
+    private void hush(boolean on) {
+        hushed = on;
+        try {
+            if (player != null) {
+                if (on) player.pause();
+                else player.start();
+            }
+            if (on && vibrator != null) vibrator.cancel();
+        } catch (RuntimeException ignored) {
+        }
+        if (!on && vibrates) vibrate();
     }
 
     /** own: رنّة التطبيق، وإلا نغمة المنبّه بتاعة الموبايل. */
@@ -172,7 +194,7 @@ public class WakeService extends Service {
         }
     }
 
-    private void vibrate(AudioAttributes attrs) {
+    private void vibrate() {
         try {
             vibrator = getSystemService(Vibrator.class);
             if (vibrator != null && vibrator.hasVibrator()) {
